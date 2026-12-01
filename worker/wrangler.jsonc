@@ -6,7 +6,10 @@
   "upload_source_maps": true,
   "workers_dev": true,
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "logs": {
+      "invocation_logs": false
+    }
   },
   "vars": {
     "ALLOWED_ORIGINS": "https://20-down.com,https://www.20-down.com,https://douglasdemaio.github.io,http://localhost:5173,http://localhost:4173",
