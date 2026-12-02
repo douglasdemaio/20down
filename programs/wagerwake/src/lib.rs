@@ -688,7 +688,7 @@ pub mod wagerwake {
         Ok(())
     }
 
-    /// Emergency valve: once a round has sat untouched for 30 days. Moves no
+    /// Emergency valve: once the current round has been open for 30 days. Moves no
     /// funds; it merely unlocks per-seat refunds. Works in any round so a tie
     /// carried into round 2+ cannot strand funds if the oracle disappears.
     /// Security: only `config.authority` can call this (`has_one` in
@@ -718,13 +718,7 @@ pub mod wagerwake {
             WagerwakeError::WrongState
         );
         if table.state == STATE_VOIDED {
-            let mut all_refunded = true;
-            for index in 0..table.max_players as usize {
-                if table.seats[index] != Pubkey::default() && !table.refunded[index] {
-                    all_refunded = false;
-                }
-            }
-            require!(all_refunded, WagerwakeError::RefundUnavailable);
+            require!(table.all_refunded(), WagerwakeError::RefundUnavailable);
         }
         Ok(())
     }
@@ -735,6 +729,12 @@ pub mod wagerwake {
                 || ctx.accounts.table.state == STATE_VOIDED,
             WagerwakeError::WrongState
         );
+        if ctx.accounts.table.state == STATE_VOIDED {
+            require!(
+                ctx.accounts.table.all_refunded(),
+                WagerwakeError::RefundUnavailable
+            );
+        }
         Ok(())
     }
 }

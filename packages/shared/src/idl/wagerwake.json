@@ -2245,7 +2245,10 @@
       "accounts": [
         {
           "name": "authority",
-          "signer": true
+          "signer": true,
+          "relations": [
+            "config"
+          ]
         },
         {
           "name": "config",
@@ -2289,7 +2292,10 @@
       "accounts": [
         {
           "name": "authority",
-          "signer": true
+          "signer": true,
+          "relations": [
+            "config"
+          ]
         },
         {
           "name": "config",
@@ -2646,8 +2652,12 @@
     {
       "name": "void_table",
       "docs": [
-        "Emergency valve: only after 30 days stuck in round 1. Moves no funds; it",
-        "merely unlocks per-seat refunds. The admin cannot redirect a single cent."
+        "Emergency valve: once the current round has been open for 30 days. Moves no",
+        "funds; it merely unlocks per-seat refunds. Works in any round so a tie",
+        "carried into round 2+ cannot strand funds if the oracle disappears.",
+        "Security: only `config.authority` can call this (`has_one` in",
+        "`AuthorityOnlyTable`); resolved/voided tables still refuse it. The admin",
+        "cannot redirect a single cent."
       ],
       "discriminator": [
         79,
@@ -2662,7 +2672,10 @@
       "accounts": [
         {
           "name": "authority",
-          "signer": true
+          "signer": true,
+          "relations": [
+            "config"
+          ]
         },
         {
           "name": "config",
@@ -3121,7 +3134,7 @@
     {
       "code": 6030,
       "name": "VoidNotAllowed",
-      "msg": "A void is only allowed after the grace period, in the first round"
+      "msg": "A void is only allowed after the grace period, in a live round"
     },
     {
       "code": 6031,

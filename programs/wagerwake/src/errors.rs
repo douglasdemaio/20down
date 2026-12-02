@@ -62,7 +62,7 @@ pub enum WagerwakeError {
     AnteStillOpen,
     #[msg("The ante deadline has passed")]
     AnteExpired,
-    #[msg("A void is only allowed after the grace period, in the first round")]
+    #[msg("A void is only allowed after the grace period, in a live round")]
     VoidNotAllowed,
     #[msg("Arithmetic overflow")]
     Overflow,

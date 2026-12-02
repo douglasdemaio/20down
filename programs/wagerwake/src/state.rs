@@ -128,6 +128,12 @@ impl Table {
             .count()
     }
 
+    pub fn all_refunded(&self) -> bool {
+        (0..self.max_players as usize)
+            .filter(|index| self.seats[*index] != Pubkey::default())
+            .all(|index| self.refunded[index])
+    }
+
     pub fn all_ready(&self) -> bool {
         (0..self.max_players as usize)
             .filter(|index| self.seats[*index] != Pubkey::default())
@@ -135,7 +141,7 @@ impl Table {
     }
 
     /// Emergency refund valve: a live table may be voided once its current round
-    /// has sat untouched for the grace period. Deliberately round-agnostic — a
+    /// has been open for the grace period. Deliberately round-agnostic — a
     /// tie carried into round 2+ must not strand funds if the oracle disappears.
     pub fn void_allowed(&self, now: i64) -> bool {
         (self.state == STATE_IN_PROGRESS || self.state == STATE_ANTE)
@@ -475,5 +481,45 @@ mod tests {
         // A seat that forfeited in round 1 never paid a re-ante.
         table.anted_round[1] = 1;
         assert_eq!(table.refund_due(1).unwrap(), 120_000);
+    }
+
+    #[test]
+    fn void_refunds_sum_to_the_full_escrow() {
+        let mut table = test_table();
+        table.max_players = 3;
+        table.player_count = 3;
+        for index in 0..3 {
+            table.seats[index] = Pubkey::new_unique();
+        }
+        table.pot_stakes = 300_000;
+        table.pot_fees = 60_000;
+        table.begin_first_round(100);
+        assert_eq!(table.total_held().unwrap(), 360_000);
+        assert!(!table.all_refunded());
+
+        // Round 2: seats 0 and 1 re-ante, seat 2 drops out.
+        table.begin_ante_round(2, 200);
+        for index in 0..2 {
+            table.anted_round[index] = 2;
+            table.pot_stakes += table.stake;
+        }
+        table.active[2] = false;
+        table.begin_carried_round(210);
+
+        // Round 3: only seat 0 re-antes, then the table is voided.
+        table.begin_ante_round(3, 300);
+        table.anted_round[0] = 3;
+        table.pot_stakes += table.stake;
+        table.active[1] = false;
+        table.state = STATE_VOIDED;
+
+        let refunded: u64 = (0..3).map(|index| table.refund_due(index).unwrap()).sum();
+        assert_eq!(refunded, table.total_held().unwrap());
+        assert_eq!(refunded, 660_000);
+
+        for index in 0..3 {
+            table.refunded[index] = true;
+        }
+        assert!(table.all_refunded());
     }
 }
