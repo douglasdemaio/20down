@@ -129,12 +129,35 @@ impl Table {
     }
 
     pub fn all_ready(&self) -> bool {
-        (0..self.player_count as usize).all(|index| self.ready[index])
+        (0..self.max_players as usize)
+            .filter(|index| self.seats[*index] != Pubkey::default())
+            .all(|index| self.ready[index])
+    }
+
+    /// Emergency refund valve: a live table may be voided once its current round
+    /// has sat untouched for the grace period. Deliberately round-agnostic — a
+    /// tie carried into round 2+ must not strand funds if the oracle disappears.
+    pub fn void_allowed(&self, now: i64) -> bool {
+        (self.state == STATE_IN_PROGRESS || self.state == STATE_ANTE)
+            && now > self.round_started_at.saturating_add(VOID_GRACE_SECS)
     }
 
     pub fn deposit_per_player(&self) -> Result<u64> {
         self.stake
             .checked_add(self.fee)
+            .ok_or_else(|| error!(WagerwakeError::Overflow))
+    }
+
+    /// Everything this seat has paid into escrow: the initial stake + fee, plus
+    /// one more stake for every carried-over round it anted.
+    pub fn refund_due(&self, index: usize) -> Result<u64> {
+        let extra_rounds = self.anted_round[index].saturating_sub(1) as u64;
+        let extra_stakes = self
+            .stake
+            .checked_mul(extra_rounds)
+            .ok_or_else(|| error!(WagerwakeError::Overflow))?;
+        self.deposit_per_player()?
+            .checked_add(extra_stakes)
             .ok_or_else(|| error!(WagerwakeError::Overflow))
     }
 
@@ -150,9 +173,11 @@ impl Table {
         self.round = 1;
         self.active = [false; MAX_SEATS];
         self.anted_round = [0; MAX_SEATS];
-        for index in 0..self.player_count as usize {
-            self.active[index] = true;
-            self.anted_round[index] = 1;
+        for index in 0..self.max_players as usize {
+            if self.seats[index] != Pubkey::default() {
+                self.active[index] = true;
+                self.anted_round[index] = 1;
+            }
         }
         self.round_started_at = now;
         self.ante_deadline = 0;
@@ -327,6 +352,9 @@ mod tests {
     fn tie_round_keeps_pot_and_requires_reante() {
         let mut table = test_table();
         table.player_count = 3;
+        for index in 0..3 {
+            table.seats[index] = Pubkey::new_unique();
+        }
         table.pot_stakes = 300_000;
         table.pot_fees = 60_000;
         table.begin_first_round(100);
@@ -373,5 +401,79 @@ mod tests {
         assert!(!can_refund(STATE_IN_PROGRESS));
         assert!(!can_refund(STATE_ANTE));
         assert!(!can_refund(STATE_RESOLVED));
+    }
+
+    #[test]
+    fn all_ready_ignores_empty_seats() {
+        let mut table = test_table();
+        table.max_players = 4;
+        table.player_count = 2;
+        // Waiting room after seat 0 left: players sit in seats 1 and 2.
+        table.seats[1] = Pubkey::new_unique();
+        table.seats[2] = Pubkey::new_unique();
+        table.ready[1] = true;
+        table.ready[2] = true;
+        assert!(table.all_ready());
+
+        table.ready[2] = false;
+        assert!(!table.all_ready());
+    }
+
+    #[test]
+    fn first_round_activates_only_occupied_seats() {
+        let mut table = test_table();
+        table.max_players = 4;
+        table.player_count = 2;
+        table.seats[1] = Pubkey::new_unique();
+        table.seats[2] = Pubkey::new_unique();
+
+        table.begin_first_round(100);
+
+        assert_eq!(table.active_count(), 2);
+        assert!(!table.active[0]);
+        assert!(table.active[1]);
+        assert!(table.active[2]);
+        assert_eq!(table.anted_round[0], 0);
+        assert_eq!(table.anted_round[1], 1);
+        assert_eq!(table.anted_round[2], 1);
+    }
+
+    #[test]
+    fn void_allowed_after_grace_in_any_live_round() {
+        let mut table = test_table();
+        table.state = STATE_IN_PROGRESS;
+        table.round = 1;
+        table.round_started_at = 100;
+        // Strictly after the grace period, not exactly at it.
+        assert!(!table.void_allowed(100 + VOID_GRACE_SECS));
+        assert!(table.void_allowed(101 + VOID_GRACE_SECS));
+
+        // Same rule in a tie-carried round; this is the stuck-funds escape hatch.
+        // The grace period restarts when the carried ante round opens.
+        table.begin_ante_round(3, 100 + VOID_GRACE_SECS);
+        assert_eq!(table.round, 3);
+        assert!(!table.void_allowed(101 + VOID_GRACE_SECS));
+        assert!(table.void_allowed(101 + VOID_GRACE_SECS + VOID_GRACE_SECS));
+
+        // Waiting-room, settled and already-voided tables are never eligible.
+        table.state = STATE_WAITING;
+        assert!(!table.void_allowed(101 + VOID_GRACE_SECS));
+        table.state = STATE_RESOLVED;
+        assert!(!table.void_allowed(101 + VOID_GRACE_SECS));
+        table.state = STATE_VOIDED;
+        assert!(!table.void_allowed(101 + VOID_GRACE_SECS));
+    }
+
+    #[test]
+    fn refund_due_counts_carried_over_antes() {
+        let mut table = test_table();
+        // Round 1 deposit: 100_000 stake + 20_000 fee.
+        assert_eq!(table.refund_due(0).unwrap(), 120_000);
+        // Anted again in rounds 2 and 3.
+        table.anted_round[0] = 3;
+        assert_eq!(table.refund_due(0).unwrap(), 320_000);
+        // A seat that forfeited in round 1 never paid a re-ante.
+        table.anted_round[1] = 1;
+        assert_eq!(table.refund_due(1).unwrap(), 120_000);
     }
 }

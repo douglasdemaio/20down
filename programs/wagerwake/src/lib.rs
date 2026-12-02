@@ -584,8 +584,7 @@ pub mod wagerwake {
 
         let mut anted: Vec<usize> = Vec::new();
         let round = ctx.accounts.table.round;
-        let player_count = ctx.accounts.table.player_count as usize;
-        for index in 0..player_count {
+        for index in 0..ctx.accounts.table.max_players as usize {
             if !ctx.accounts.table.active[index] {
                 continue;
             }
@@ -658,7 +657,7 @@ pub mod wagerwake {
             .seat_of(&player_key)
             .ok_or_else(|| error!(WagerwakeError::NotSeated))?;
         require!(!table.refunded[index], WagerwakeError::AlreadyRefunded);
-        let refund = table.deposit_per_player()?;
+        let refund = table.refund_due(index)?;
         require!(
             ctx.accounts.escrow.amount >= refund,
             WagerwakeError::EscrowMismatch
@@ -689,8 +688,12 @@ pub mod wagerwake {
         Ok(())
     }
 
-    /// Emergency valve: only after 30 days stuck in round 1. Moves no funds; it
-    /// merely unlocks per-seat refunds. The admin cannot redirect a single cent.
+    /// Emergency valve: once a round has sat untouched for 30 days. Moves no
+    /// funds; it merely unlocks per-seat refunds. Works in any round so a tie
+    /// carried into round 2+ cannot strand funds if the oracle disappears.
+    /// Security: only `config.authority` can call this (`has_one` in
+    /// `AuthorityOnlyTable`); resolved/voided tables still refuse it. The admin
+    /// cannot redirect a single cent.
     pub fn void_table(ctx: Context<AuthorityOnlyTable>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let table = &mut ctx.accounts.table;
@@ -698,11 +701,7 @@ pub mod wagerwake {
             table.state == STATE_IN_PROGRESS || table.state == STATE_ANTE,
             WagerwakeError::WrongState
         );
-        require!(table.round == 1, WagerwakeError::VoidNotAllowed);
-        require!(
-            now > table.round_started_at.saturating_add(VOID_GRACE_SECS),
-            WagerwakeError::VoidNotAllowed
-        );
+        require!(table.void_allowed(now), WagerwakeError::VoidNotAllowed);
         table.state = STATE_VOIDED;
         table.clear_randomness();
         emit!(TableVoided {
@@ -720,7 +719,7 @@ pub mod wagerwake {
         );
         if table.state == STATE_VOIDED {
             let mut all_refunded = true;
-            for index in 0..table.player_count as usize {
+            for index in 0..table.max_players as usize {
                 if table.seats[index] != Pubkey::default() && !table.refunded[index] {
                     all_refunded = false;
                 }
@@ -757,14 +756,14 @@ pub struct InitializeConfig<'info> {
 #[derive(Accounts)]
 pub struct AuthorityOnly<'info> {
     pub authority: Signer<'info>,
-    #[account(mut, seeds = [b"config"], bump = config.bump)]
+    #[account(mut, seeds = [b"config"], bump = config.bump, has_one = authority)]
     pub config: Box<Account<'info, Config>>,
 }
 
 #[derive(Accounts)]
 pub struct AuthorityOnlyTable<'info> {
     pub authority: Signer<'info>,
-    #[account(seeds = [b"config"], bump = config.bump)]
+    #[account(seeds = [b"config"], bump = config.bump, has_one = authority)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut)]
     pub table: Box<Account<'info, Table>>,
