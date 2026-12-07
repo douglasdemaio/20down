@@ -14,8 +14,6 @@ export const COPY_ADDRESS_LABEL = "Copy address";
 export const COPIED_LABEL = "Copied!";
 export const ALREADY_TIPPED_LABEL = "I've already tipped 💛";
 
-export const PAYPAL_QR_SRC = "/tips/paypal-qrcode.png";
-export const SOLANA_QR_SRC = "/tips/solana.jpg";
 
 export const TIPS_DISMISSED_KEY = "20down.tips.dismissed.v1";
 export const TIPS_HANDS_KEY = "20down.tips.hands.v1";

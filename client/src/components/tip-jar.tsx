@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Heart, X } from "lucide-react";
+import QRCode from "react-qr-code";
 import {
   ALREADY_TIPPED_LABEL,
   COPIED_LABEL,
@@ -7,10 +8,8 @@ import {
   EURC_SECTION_TITLE,
   EURC_SOLANA_ADDRESS,
   PAYPAL_BUTTON_LABEL,
-  PAYPAL_QR_SRC,
   PAYPAL_SECTION_TITLE,
   PAYPAL_URL,
-  SOLANA_QR_SRC,
   TIP_JAR_BODY,
   TIP_JAR_FOOTER,
   TIP_JAR_NOTE,
@@ -242,14 +241,18 @@ export function TipJarProvider({ children }: { children: React.ReactNode }) {
               <div className="grid gap-4 px-5 py-5 sm:px-6 md:grid-cols-2">
                 <section className="rounded-2xl border border-white/10 bg-ink-950/35 p-4">
                   <p className="label">{PAYPAL_SECTION_TITLE}</p>
-                  <div className="mt-3 flex justify-center rounded-xl bg-white p-3">
-                    <img
-                      src={PAYPAL_QR_SRC}
-                      alt="PayPal tip QR code"
-                      className="h-44 w-44 object-contain"
-                      loading="lazy"
+                  <div className="mt-3 flex justify-center rounded-xl border border-brass-400/20 bg-[#f2ead8] p-3">
+                    <QRCode
+                      value={PAYPAL_URL}
+                      size={168}
+                      bgColor="#f2ead8"
+                      fgColor="#141820"
+                      level="M"
                     />
                   </div>
+                  <p className="mt-2 text-center font-mono text-[10px] uppercase tracking-wider text-parchment-200/35">
+                    Scan to open PayPal
+                  </p>
                   <a
                     href={PAYPAL_URL}
                     target="_blank"
@@ -262,14 +265,18 @@ export function TipJarProvider({ children }: { children: React.ReactNode }) {
 
                 <section className="rounded-2xl border border-white/10 bg-ink-950/35 p-4">
                   <p className="label">{EURC_SECTION_TITLE}</p>
-                  <div className="mt-3 flex justify-center rounded-xl bg-white p-3">
-                    <img
-                      src={SOLANA_QR_SRC}
-                      alt="EURC Solana address QR code"
-                      className="h-44 w-44 object-contain"
-                      loading="lazy"
+                  <div className="mt-3 flex justify-center rounded-xl border border-brass-400/20 bg-[#f2ead8] p-3">
+                    <QRCode
+                      value={EURC_SOLANA_ADDRESS}
+                      size={168}
+                      bgColor="#f2ead8"
+                      fgColor="#141820"
+                      level="M"
                     />
                   </div>
+                  <p className="mt-2 text-center font-mono text-[10px] uppercase tracking-wider text-parchment-200/35">
+                    Scan to copy/use address
+                  </p>
                   <div className="mt-4 rounded-xl border border-white/10 bg-ink-950/60 px-3 py-2">
                     <p className="break-all font-mono text-[11px] leading-relaxed text-parchment-200/75">
                       {EURC_SOLANA_ADDRESS}

@@ -79,14 +79,14 @@ const fairness: RuleDoc = {
   slug: "fairness",
   title: "Seeds & verification",
   subtitle: "How the deal is committed, revealed and checked.",
-  chips: ["Commit–reveal", "Replayable deals", "On-chain record"],
+  chips: ["Commit–reveal", "Replayable deals", "Verifiable"],
   intro:
     "Cards are never dealt in your browser, and the game server cannot quietly pick a winner. Every deal is derived from a seed that is committed before play and revealed after it, then the card order is regenerated from the seed by anyone who wants to check.",
   sections: [
     {
       title: "1. Commit",
       paragraphs: [
-        "At the start of a game the server generates a 32-byte seed and publishes sha256(seed) as the seed commitment. At a wager table the commitment is written to the on-chain table before any card is dealt.",
+        "At the start of a game the server generates a 32-byte seed and publishes sha256(seed) as the seed commitment before any card is dealt.",
       ],
     },
     {
@@ -99,15 +99,15 @@ const fairness: RuleDoc = {
     {
       title: "3. Reveal and replay",
       paragraphs: [
-        "When a game ends the seed is revealed and, for USDC tables, recorded on-chain. Anyone can recompute the deal and compare it to the published result.",
+        "When a game ends the seed is revealed. Anyone can recompute the deal and compare it to the published result.",
         "Use the Verify page to paste a table code and round, or follow the verification link on a settled table.",
       ],
     },
     {
       title: "Trust boundaries",
       paragraphs: [
-        "The mainnet program binds the seed commitment and the oracle-attested play log hash before releasing any payout. The hash commits to the complete sequence of card actions; the chain does not replay every trick.",
-        "That distinction is deliberate and is documented as a trust caveat. An on-chain card replay verifier is future work.",
+        "The server reveals the committed seed after the game ends so the full deal can be reproduced from public inputs.",
+        "The verify page recomputes the deal from the revealed seed and commitment.",
       ],
     },
   ],

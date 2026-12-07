@@ -8,8 +8,6 @@
 
 export type GameId = "zwanzig-ab";
 
-export type PlayMode = "free" | "wager";
-
 export interface GameMeta {
   id: GameId;
   name: string;

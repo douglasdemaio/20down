@@ -20,7 +20,6 @@ client/     Vite + React frontend (static build to client/dist)
 worker/     Cloudflare Worker + Durable Objects
 packages/   shared game logic, protocol, RNG, and tests
 docs/       rules and fairness notes
-tips/       tip-jar QR assets
 ```
 
 ## Local development
@@ -50,8 +49,8 @@ seed so the shuffle/deal can be re-derived.
 
 ## Tips
 
-20 Down is free to play. The in-app tip jar is optional and static (PayPal link / QR and a copyable
-EURC address). Tips do not unlock anything.
+20 Down is free to play. The in-app tip jar is optional and static (PayPal link/QR and a copyable
+EURC address/QR). Tips do not unlock anything.
 
 ## Checks
 

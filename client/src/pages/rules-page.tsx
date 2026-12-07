@@ -12,8 +12,7 @@ export function RulesIndexPage() {
         Everything at the table
       </h1>
       <p className="mt-3 max-w-2xl text-sm leading-relaxed text-parchment-200/60">
-        20 Down, the fairness model, and the wagering terms. Free play never touches a wallet.
-        USDC wagering is mainnet-only and currently paused pending audit and legal sign-off.
+        20 Down and the fairness model. It&apos;s free to play — no wallet, no real-money wagering.
       </p>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
