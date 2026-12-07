@@ -59,27 +59,25 @@ describe("rankResults", () => {
 });
 
 describe("resolveRound", () => {
-  it("pays the whole stake pot to a unique winner", () => {
+  it("resolves a unique winner", () => {
     expect(resolveRound([
       { seat: 0, score: 9 },
       { seat: 1, score: 4 },
-    ], 20_000n)).toEqual({
+    ])).toEqual({
       winners: [0],
       tie: false,
       carryOver: false,
-      payoutBaseUnits: 20_000n,
     });
   });
 
-  it("carries the pot over and pays nothing on a tie", () => {
+  it("marks a tie as carry-over", () => {
     expect(resolveRound([
       { seat: 0, score: 9 },
       { seat: 1, score: 9 },
-    ], 20_000n)).toEqual({
+    ])).toEqual({
       winners: [0, 1],
       tie: true,
       carryOver: true,
-      payoutBaseUnits: 0n,
     });
   });
 });

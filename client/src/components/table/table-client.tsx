@@ -6,30 +6,29 @@ import {
   Crown,
   Loader2,
   LogOut,
-  MessageCircle,
   Play,
   QrCode,
   RotateCcw,
   Share2,
   Users,
-  Wallet,
   X,
 } from "lucide-react";
 import QRCode from "react-qr-code";
-import { formatUsdc } from "@20down/shared";
 import type { RoomView } from "@20down/shared/protocol";
 import { useGameSocket } from "@/components/game-socket-provider";
+import { notifyHandCompleted, useTipJar } from "@/components/tip-jar";
 import { ZwanzigBoard } from "./zwanzig-board";
 import { SeatList } from "./seat-list";
 import { ChatPanel } from "./chat-panel";
-import { WagerPanel } from "./wager-panel";
 import { RoundSummary, FairnessCard } from "./round-summary";
 
 export function TableClient({ tableId }: { tableId: string }) {
   const navigate = useNavigate();
   const { status, room, joinTable, leaveTable, setReady, startGame, createTable, chat } =
     useGameSocket();
+  const { recordCompletedHand } = useTipJar();
   const joinAttempted = useRef(false);
+  const countedHandRef = useRef<string | null>(null);
   const [timedOut, setTimedOut] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showShare, setShowShare] = useState(false);
@@ -53,6 +52,16 @@ export function TableClient({ tableId }: { tableId: string }) {
     const timer = setTimeout(() => setTimedOut(true), 6000);
     return () => clearTimeout(timer);
   }, [room]);
+
+  useEffect(() => {
+    if (!room || room.state !== "resolved" || !room.lastRound) return;
+    const key = `${room.id}:${room.lastRound.round}:${room.revealedSeed ?? "revealed"}`;
+    if (countedHandRef.current === key) return;
+    countedHandRef.current = key;
+    recordCompletedHand();
+    // Show reminder only between hands (resolved screen), never mid-hand.
+    notifyHandCompleted();
+  }, [room, recordCompletedHand]);
 
   const shareUrl = `${window.location.origin}${import.meta.env.BASE_URL}table/${room?.id ?? tableId}`;
 
@@ -98,12 +107,10 @@ export function TableClient({ tableId }: { tableId: string }) {
 
   const yourSeat = room.seats.find((seat) => seat.seat === room.yourSeat) ?? null;
   const isHost = room.yourSeat === room.hostSeat;
-  const deposited = Boolean(yourSeat?.ready);
   const playing = room.state !== "waiting";
   const canRematch = false;
 
   const leave = () => {
-    if (room.mode === "wager" && deposited) return;
     leaveTable();
     navigate("/");
   };
@@ -112,12 +119,10 @@ export function TableClient({ tableId }: { tableId: string }) {
     createTable(
       {
         game: room.game,
-        mode: room.mode,
-        stakeBaseUnits: room.stake ?? undefined,
         maxPlayers: room.maxPlayers,
         vsBots: room.seats.some((seat) => seat.isBot),
       },
-      (tableId) => navigate(`/table/${tableId}`),
+      (id) => navigate(`/table/${id}`),
     );
   };
 
@@ -129,26 +134,13 @@ export function TableClient({ tableId }: { tableId: string }) {
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <p className="label flex items-center gap-1.5">
-              {room.mode === "wager" ? (
-                <>
-                  <Wallet className="h-3 w-3" /> USDC table
-                </>
-              ) : (
-                "Free table"
-              )}
-            </p>
+            <p className="label flex items-center gap-1.5">Free table</p>
             <h1 className="font-display text-2xl text-parchment-100 sm:text-3xl">
               {room.gameName}
             </h1>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {room.mode === "wager" && room.stake ? (
-            <span className="chip border-coral-400/40 bg-coral-500/10 text-coral-400">
-              {formatUsdc(room.stake)} USDC stake
-            </span>
-          ) : null}
           <span className={room.state === "waiting" ? "chip-live" : "chip"}>
             {stateLabel(room)}
           </span>
@@ -170,17 +162,7 @@ export function TableClient({ tableId }: { tableId: string }) {
               <QrCode className="h-3.5 w-3.5" />
             </button>
           ) : null}
-          <button
-            type="button"
-            className="btn-quiet !py-2 text-xs"
-            onClick={leave}
-            disabled={room.mode === "wager" && deposited}
-            title={
-              room.mode === "wager" && deposited
-                ? "Use Leave and refund in the escrow panel"
-                : "Leave the table"
-            }
-          >
+          <button type="button" className="btn-quiet !py-2 text-xs" onClick={leave} title="Leave the table">
             <LogOut className="h-3.5 w-3.5" /> Leave
           </button>
         </div>
@@ -219,11 +201,6 @@ export function TableClient({ tableId }: { tableId: string }) {
         </div>
       ) : null}
 
-      {room.state === "voided" ? (
-        <div className="mt-4 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-parchment-200/60">
-          This table was voided. Escrowed deposits are refundable from the escrow panel.
-        </div>
-      ) : null}
 
       <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
@@ -231,7 +208,6 @@ export function TableClient({ tableId }: { tableId: string }) {
             <WaitingRoom
               room={room}
               isHost={isHost}
-              deposited={deposited}
               onReady={() => setReady(!yourSeat?.ready)}
               onStart={() => startGame()}
               onShare={share}
@@ -241,9 +217,7 @@ export function TableClient({ tableId }: { tableId: string }) {
             <div className="panel-felt flex flex-col items-center gap-3 p-12 text-center">
               <Loader2 className="h-6 w-6 animate-spin text-brass-300" />
               <p className="font-display text-2xl text-parchment-100">Dealing in…</p>
-              <p className="text-xs text-parchment-200/45">
-                {room.mode === "wager" ? "Starting the on-chain game." : "Shuffling the deck."}
-              </p>
+              <p className="text-xs text-parchment-200/45">Shuffling the deck.</p>
             </div>
           ) : (
             <ZwanzigBoard room={room} />
@@ -275,7 +249,6 @@ export function TableClient({ tableId }: { tableId: string }) {
         </div>
 
         <aside className="space-y-4">
-          {room.mode === "wager" ? <WagerPanel room={room} /> : null}
 
           <div className="panel overflow-hidden">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
@@ -296,7 +269,6 @@ export function TableClient({ tableId }: { tableId: string }) {
 
           <div className="panel overflow-hidden">
             <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5">
-              <MessageCircle className="h-3.5 w-3.5 text-brass-300" />
               <p className="label">Table chat</p>
             </div>
             <ChatPanel chat={chat} />
@@ -310,7 +282,6 @@ export function TableClient({ tableId }: { tableId: string }) {
 function WaitingRoom({
   room,
   isHost,
-  deposited,
   onReady,
   onStart,
   onShare,
@@ -318,7 +289,6 @@ function WaitingRoom({
 }: {
   room: RoomView;
   isHost: boolean;
-  deposited: boolean;
   onReady: () => void;
   onStart: () => void;
   onShare: () => void;
@@ -335,13 +305,9 @@ function WaitingRoom({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="label">Waiting room</p>
-          <h2 className="mt-1 font-display text-3xl text-parchment-100">
-            {room.mode === "wager" ? "Fund your seat" : "Ready when you are"}
-          </h2>
+          <h2 className="mt-1 font-display text-3xl text-parchment-100">Ready when you are</h2>
           <p className="mt-2 max-w-lg text-sm leading-relaxed text-parchment-200/55">
-            {room.mode === "wager"
-              ? `Each seat deposits ${room.stake ? formatUsdc(room.stake) : "—"} USDC plus the fee. The game starts as soon as every player has deposited.`
-              : "Share the table link to invite friends, or let the bots fill the seats. The game starts when everyone is ready."}
+            Share the table link to invite friends, or let the bots fill the seats. The game starts when everyone is ready.
           </p>
         </div>
         <div className="rounded-xl border border-white/10 bg-ink-950/50 px-4 py-3 text-center">
@@ -362,9 +328,7 @@ function WaitingRoom({
         </div>
         <div className="stat">
           <p className="label">Mode</p>
-          <p className="mt-1 text-sm text-parchment-100">
-            {room.mode === "wager" ? `${room.stake ? formatUsdc(room.stake) : "—"} USDC wager` : "Free play"}
-          </p>
+          <p className="mt-1 text-sm text-parchment-100">Free play</p>
         </div>
         <div className="stat">
           <p className="label">Table code</p>
@@ -373,7 +337,7 @@ function WaitingRoom({
       </div>
 
       <div className="mt-6 flex flex-wrap gap-2">
-        {room.mode === "free" && yourSeat ? (
+        {yourSeat ? (
           <button
             type="button"
             className={yourSeat.ready ? "btn-ghost" : "btn-primary"}
@@ -381,16 +345,6 @@ function WaitingRoom({
           >
             <Check className="h-4 w-4" /> {yourSeat.ready ? "Not ready" : "I'm ready"}
           </button>
-        ) : null}
-
-        {room.mode === "wager" && yourSeat ? (
-          <span
-            className={`chip ${
-              deposited ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" : ""
-            }`}
-          >
-            {deposited ? "Deposit confirmed" : "Use the escrow panel to deposit"}
-          </span>
         ) : null}
 
         <button type="button" className="btn-ghost" onClick={onShare}>
@@ -410,7 +364,7 @@ function WaitingRoom({
         ) : null}
       </div>
 
-      {room.mode === "free" && !isHost ? (
+      {!isHost ? (
         <p className="mt-3 text-[10px] text-parchment-200/35">
           The host starts the game once every seat is ready.
         </p>
@@ -425,8 +379,7 @@ function stateLabel(room: RoomView): string {
       return "waiting";
     case "starting":
       return "starting";
-    case "ante":
-      return "re-ante";
+
     case "voided":
       return "voided";
     case "resolved":

@@ -2,7 +2,7 @@
   "name": "20down",
   "version": "0.1.0",
   "private": true,
-  "description": "20 Down — a three- or four-player trick-taking game with free play and USDC wagering on Solana",
+  "description": "20 Down — a free trick-taking card game for 3–4 players. Play against bots or friends.",
   "workspaces": [
     "client",
     "worker",
@@ -18,10 +18,7 @@
     "typecheck": "npm run typecheck -w @20down/shared && npm run typecheck -w @20down/client && npm run typecheck -w @20down/worker",
     "test": "npm run test:shared && npm run test:worker",
     "test:shared": "npm run test -w @20down/shared",
-    "test:worker": "npm run test -w @20down/worker",
-    "chain:build": "anchor build",
-    "chain:test": "anchor test",
-    "chain:test:local": "anchor test --skip-build"
+    "test:worker": "npm run test -w @20down/worker"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

@@ -1,21 +1,19 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { Coins, Menu, ShieldAlert, Spade, X } from "lucide-react";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+import { Heart, Menu, Spade, X } from "lucide-react";
 import { config } from "@/lib/config";
-import { useMode } from "./mode-provider";
 import { useGameSocket } from "./game-socket-provider";
+import { useTipJar } from "./tip-jar";
 
 const NAV_ITEMS = [
   { to: "/", label: "Lobby", end: true },
   { to: "/rules", label: "Rules" },
   { to: "/verify", label: "Verify" },
-  { to: "/settings", label: "Settings" },
 ];
 
 export function SiteHeader() {
-  const { mode, setMode } = useMode();
   const { status } = useGameSocket();
+  const { openTipJar } = useTipJar();
   const [open, setOpen] = useState(false);
 
   return (
@@ -50,6 +48,13 @@ export function SiteHeader() {
               {item.label}
             </NavLink>
           ))}
+          <button
+            type="button"
+            onClick={openTipJar}
+            className="rounded-lg px-3 py-2 text-sm text-parchment-200/60 transition hover:bg-white/5 hover:text-parchment-100"
+          >
+            Tip jar
+          </button>
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
@@ -67,28 +72,9 @@ export function SiteHeader() {
             {config.mock ? "demo" : status}
           </span>
 
-          <div className="hidden rounded-xl border border-white/10 bg-white/5 p-0.5 lg:flex">
-            {(["free", "wager"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setMode(value)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  mode === value
-                    ? value === "wager"
-                      ? "bg-coral-500 text-white"
-                      : "bg-brass-500 text-ink-950"
-                    : "text-parchment-200/55 hover:text-parchment-100"
-                }`}
-              >
-                {value === "free" ? "Free" : "USDC"}
-              </button>
-            ))}
-          </div>
-
-          <div className="wallet-trigger hidden sm:block">
-            <WalletMultiButton />
-          </div>
+          <button type="button" className="btn-ghost hidden !py-2 text-xs md:inline-flex" onClick={openTipJar}>
+            <Heart className="h-3.5 w-3.5" /> Tip jar
+          </button>
 
           <button
             type="button"
@@ -120,30 +106,17 @@ export function SiteHeader() {
                 {item.label}
               </NavLink>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                openTipJar();
+              }}
+              className="rounded-lg px-3 py-2 text-left text-sm text-parchment-200/70"
+            >
+              Tip jar
+            </button>
           </div>
-          <div className="mt-3 flex gap-2 sm:hidden">
-            {(["free", "wager"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setMode(value)}
-                className={mode === value ? "btn-primary flex-1 text-xs" : "btn-ghost flex-1 text-xs"}
-              >
-                {value === "free" ? "Free" : "USDC"}
-              </button>
-            ))}
-          </div>
-          <div className="wallet-trigger mt-3 sm:hidden">
-            <WalletMultiButton />
-          </div>
-        </div>
-      ) : null}
-
-      {!config.wageringEnabled && mode === "wager" ? (
-        <div className="flex items-center justify-center gap-2 border-t border-coral-400/20 bg-coral-500/10 px-4 py-1.5 text-center text-[11px] text-coral-400">
-          <ShieldAlert className="h-3 w-3 shrink-0" />
-          Mainnet wagering launches after the independent audit and legal sign-off.
-          <Coins className="hidden h-3 w-3 shrink-0 sm:block" />
         </div>
       ) : null}
     </header>

@@ -113,71 +113,7 @@ const fairness: RuleDoc = {
   ],
 };
 
-const wagering: RuleDoc = {
-  slug: "wagering",
-  title: "Wagering, escrow & fees",
-  subtitle: "How mainnet USDC tables work, what the program enforces, and where the money goes.",
-  chips: ["0.10–1.00 USDC", "0.02 fee / player", "Human-only tables"],
-  intro:
-    "Wager tables are opt-in and human-only. Every seat deposits the same stake plus a flat platform fee into a program-owned escrow account. The winner receives the stake pot; the treasury receives the fee pot. Free tables never touch a wallet.",
-  sections: [
-    {
-      title: "Launch status",
-      paragraphs: [
-        "Mainnet wagering is disabled until an independent security audit and legal/jurisdictional sign-off are complete. Free play remains available.",
-      ],
-    },
-    {
-      title: "Stakes and fees",
-      bullets: [
-        "Stake per player: 0.10, 0.25, 0.50 or 1.00 USDC only.",
-        "1.00 USDC is a per-player ceiling, not a cap on the total pot.",
-        "Every player at a table must use the identical stake.",
-        "Platform fee: 0.02 USDC per player, per game, charged once at final settlement on top of the stake.",
-        "The fee is not charged again on a carry-over re-ante.",
-      ],
-      paragraphs: [
-        "At the 0.10 USDC stake, the 0.02 USDC fee is a fifth of the stake. The deposit screen always shows the total before you sign.",
-      ],
-    },
-    {
-      title: "Escrow and payout",
-      paragraphs: [
-        "Deposits go to a program-owned escrow token account (a PDA of the table), not to the server or another player. On settlement the program pays the stake pot to the winning seat's wallet and the fee pot to the treasury.",
-        "The program rejects mismatched stakes, stakes outside the four presets, double claims, and payouts that are not backed by an on-chain state record.",
-      ],
-    },
-    {
-      title: "Ties and re-antes",
-      bullets: [
-        "A tied game carries the entire pot into a new game.",
-        "Every player has 60 seconds to re-ante the same stake.",
-        "Players who do not re-ante forfeit their share of the carried pot to the players who do.",
-        "The platform fee is charged only once for the whole carried game.",
-      ],
-    },
-    {
-      title: "Timeouts, forfeits and refunds",
-      bullets: [
-        "A card turn has a 60-second clock.",
-        "At a wager table a timed-out seat forfeits its stake to the remaining players.",
-        "In free play the server auto-plays the timed-out seat to keep the table moving.",
-        "If a game cannot start, deposits are refundable. You can leave and reclaim your stake while the table is still in its waiting room.",
-      ],
-    },
-    {
-      title: "Responsible play",
-      bullets: [
-        "18+ only, and only where online wagering is legal.",
-        "Geo-blocking is enforced when the deployment configures blocked regions.",
-        "Every session has a loss limit that caps cumulative wager deposits; it resets when the tab closes.",
-        "Need a break? Visit BeGambleAware.org.",
-      ],
-    },
-  ],
-};
-
-export const RULE_DOCS: RuleDoc[] = [twentyDown, fairness, wagering];
+export const RULE_DOCS: RuleDoc[] = [twentyDown, fairness];
 
 export function ruleDoc(slug: string): RuleDoc | null {
   return RULE_DOCS.find((doc) => doc.slug === slug) ?? null;

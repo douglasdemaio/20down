@@ -1,13 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
-import { isGameId, validateStake } from "@20down/shared";
+import { isGameId } from "@20down/shared";
 import {
   isClientMessage,
   type ClientMessage,
-  type LobbyTable,
-  type RoomView,
   type ServerMessage,
 } from "@20down/shared/protocol";
-import { wageringEnabled } from "../config.js";
 import { newPlayerId, newTableId } from "../lib/ids.js";
 import type {
   Env,
@@ -39,7 +36,6 @@ export class LobbyDurableObject extends DurableObject<Env> {
     const connection: LobbyConnectionState = {
       playerId: newPlayerId(),
       name: "Guest",
-      wallet: null,
       roomId: null,
       country: url.searchParams.get("country"),
     };
@@ -73,7 +69,6 @@ export class LobbyDurableObject extends DurableObject<Env> {
           const playerId = cleanPlayerId(clientMessage.playerId);
           if (playerId) connection.playerId = playerId;
           if (clientMessage.name) connection.name = cleanName(clientMessage.name);
-          if (clientMessage.wallet !== undefined) connection.wallet = cleanWallet(clientMessage.wallet);
           this.save(ws, connection);
           this.sendWelcome(ws, connection);
           await this.sendLobby(ws);
@@ -82,7 +77,7 @@ export class LobbyDurableObject extends DurableObject<Env> {
             connection.roomId = tableId;
             this.save(ws, connection);
             const view = await this.tableStub(tableId)
-              .reconnect(connection.playerId, connection.name, connection.wallet)
+              .reconnect(connection.playerId, connection.name)
               .catch(() => null);
             if (view) this.send(ws, { type: "room", room: view });
             else {
@@ -199,30 +194,18 @@ export class LobbyDurableObject extends DurableObject<Env> {
     message: Extract<ClientMessage, { type: "create" }>,
   ): Promise<void> {
     assertGame(message.game);
-    assertMode(message.mode);
-    this.assertWageringAllowed(message.mode);
     const maxPlayers = clampSeats(message.maxPlayers);
-    const stake = stakeFor(message.mode, message.stakeBaseUnits);
-    const wallet = cleanWallet(message.wallet ?? connection.wallet);
-    if (message.mode === "wager" && !wallet) throw new Error("Connect a wallet before opening a wager table.");
-    connection.wallet = wallet;
     if (message.name) connection.name = cleanName(message.name);
 
     const id = newTableId();
     const result = await this.tableStub(id).create({
       id,
-      mode: message.mode,
-      stakeBaseUnits: stake,
       maxPlayers,
       hostPlayerId: connection.playerId,
       hostName: connection.name,
-      hostWallet: wallet,
-      vsBots: message.mode === "free" && message.vsBots !== false,
+      vsBots: message.vsBots !== false,
       publicTable: true,
       turnTimeoutMs: 60_000,
-      anteTimeoutMs: 60_000,
-      cluster: this.env.CLUSTER || "mainnet-beta",
-      wageringEnabled: wageringEnabled(this.env),
     });
     await this.attach(ws, connection, id, result);
   }
@@ -232,23 +215,12 @@ export class LobbyDurableObject extends DurableObject<Env> {
     connection: LobbyConnectionState,
     message: Extract<ClientMessage, { type: "quickMatch" }>,
   ): Promise<void> {
-    assertMode(message.mode);
-    this.assertWageringAllowed(message.mode);
     const maxPlayers = clampSeats(message.maxPlayers);
-    const stake = stakeFor(message.mode, message.stakeBaseUnits);
-    const wallet = cleanWallet(message.wallet ?? connection.wallet);
-    if (message.mode === "wager" && !wallet) throw new Error("Connect a wallet before quick matching.");
-    connection.wallet = wallet;
     if (message.name) connection.name = cleanName(message.name);
 
     await this.ensureLoaded();
     const match = sortTables(this.tables).find(
-      (table) =>
-        table.publicTable &&
-        table.state === "waiting" &&
-        table.mode === message.mode &&
-        table.stake === (stake ? stake.toString() : null) &&
-        table.seats < table.maxPlayers,
+      (table) => table.publicTable && table.state === "waiting" && table.seats < table.maxPlayers,
     );
     if (match) {
       await this.handleJoin(ws, connection, match.id, message);
@@ -258,18 +230,12 @@ export class LobbyDurableObject extends DurableObject<Env> {
     const id = newTableId();
     const result = await this.tableStub(id).create({
       id,
-      mode: message.mode,
-      stakeBaseUnits: stake,
       maxPlayers,
       hostPlayerId: connection.playerId,
       hostName: connection.name,
-      hostWallet: wallet,
-      vsBots: message.mode === "free",
+      vsBots: true,
       publicTable: true,
       turnTimeoutMs: 60_000,
-      anteTimeoutMs: 60_000,
-      cluster: this.env.CLUSTER || "mainnet-beta",
-      wageringEnabled: wageringEnabled(this.env),
     });
     await this.attach(ws, connection, id, result);
   }
@@ -283,24 +249,21 @@ export class LobbyDurableObject extends DurableObject<Env> {
     const tableId = cleanTableId(tableIdValue);
     if (connection.roomId && connection.roomId !== tableId) {
       const allowed = await this.canLeave(connection.roomId, connection.playerId);
-      if (!allowed.ok) throw new Error(allowed.reason ?? "Leave your current table first.");
+      if (!allowed.ok) throw new Error((allowed as any).reason ?? "Leave your current table first.");
     }
     await this.ensureLoaded();
     if (!this.tables.some((table) => table.id === tableId)) {
       throw new Error("That table is no longer open.");
     }
-    const table = this.tables.find((entry) => entry.id === tableId);
-    const wallet = cleanWallet(message?.wallet ?? connection.wallet);
-    if (table?.mode === "wager" && !wallet) throw new Error("Connect a wallet to join a wager table.");
     if (message && "name" in message && message.name) connection.name = cleanName(message.name);
-    const result = await this.tableStub(tableId).join(connection.playerId, connection.name, wallet);
+    const result = await this.tableStub(tableId).join(connection.playerId, connection.name);
     await this.attach(ws, connection, tableId, result);
   }
 
   private async handleLeave(ws: WebSocket, connection: LobbyConnectionState): Promise<void> {
     if (!connection.roomId) return;
     const allowed = await this.canLeave(connection.roomId, connection.playerId);
-    if (!allowed.ok) throw new Error(allowed.reason ?? "You cannot leave that table yet.");
+    if (!allowed.ok) throw new Error((allowed as any).reason ?? "You cannot leave that table yet.");
     await this.tableStub(connection.roomId).leave(connection.playerId);
     connection.roomId = null;
     this.save(ws, connection);
@@ -332,37 +295,34 @@ export class LobbyDurableObject extends DurableObject<Env> {
     this.send(ws, { type: "room", room: result.view });
   }
 
-  private async canLeave(tableId: string, playerId: string): Promise<{ ok: boolean; reason?: string }> {
-    try {
-      return await this.tableStub(tableId).canLeave(playerId);
-    } catch {
-      return { ok: true };
-    }
+  private async canLeave(roomId: string, playerId: string) {
+    return this.tableStub(roomId).canLeave(playerId).catch(() => ({ ok: true }));
+  }
+
+  private async publishLobby(): Promise<void> {
+    const tables = sortTables(this.tables);
+    for (const ws of this.ctx.getWebSockets()) this.send(ws, { type: "lobby", tables });
   }
 
   private async sendLobby(ws: WebSocket): Promise<void> {
     await this.ensureLoaded();
-    this.send(ws, { type: "lobby", tables: publicTables(this.tables) });
-  }
-
-  private async publishLobby(): Promise<void> {
-    const tables = publicTables(this.tables);
-    for (const ws of this.ctx.getWebSockets()) this.send(ws, { type: "lobby", tables });
+    this.send(ws, { type: "lobby", tables: sortTables(this.tables) });
   }
 
   private sendWelcome(ws: WebSocket, connection: LobbyConnectionState): void {
-    this.send(ws, {
-      type: "welcome",
-      playerId: connection.playerId,
-      name: connection.name,
-      serverTime: Date.now(),
-    });
+    this.send(ws, { type: "welcome", playerId: connection.playerId, name: connection.name, serverTime: Date.now() });
   }
 
-  private assertWageringAllowed(mode: "free" | "wager"): void {
-    if (mode === "wager" && !wageringEnabled(this.env)) {
-      throw new Error("Wagering is paused until the independent audit and legal sign-off are complete.");
+  private send(ws: WebSocket, message: ServerMessage): void {
+    try {
+      ws.send(JSON.stringify(message));
+    } catch {
+      // Ignore closed sockets.
     }
+  }
+
+  private save(ws: WebSocket, connection: LobbyConnectionState): void {
+    ws.serializeAttachment({ ...connection });
   }
 
   private tableStub(tableId: string) {
@@ -373,8 +333,7 @@ export class LobbyDurableObject extends DurableObject<Env> {
     if (this.loaded) return;
     this.tables = (await this.ctx.storage.get<PublicTableRecord[]>("tables")) ?? [];
     this.publicTableIds = new Set(
-      (await this.ctx.storage.get<string[]>("publicTableIds")) ??
-        this.tables.filter((table) => table.publicTable && table.state === "waiting").map((table) => table.id),
+      (await this.ctx.storage.get<string[]>("publicTableIds")) ?? this.tables.map((table) => table.id),
     );
     this.loaded = true;
   }
@@ -385,43 +344,14 @@ export class LobbyDurableObject extends DurableObject<Env> {
       publicTableIds: [...this.publicTableIds],
     });
   }
-
-  private save(ws: WebSocket, connection: LobbyConnectionState): void {
-    ws.serializeAttachment({ ...connection });
-  }
-
-  private send(ws: WebSocket, message: ServerMessage): void {
-    try {
-      ws.send(JSON.stringify(message));
-    } catch {
-      // A socket can close between enumeration and send; ignore it.
-    }
-  }
-}
-
-function stakeFor(mode: "free" | "wager", value: string | undefined): bigint {
-  if (mode !== "wager") return 0n;
-  let stake: bigint;
-  try {
-    stake = BigInt(value ?? "0");
-  } catch {
-    throw new Error("Choose a valid USDC stake.");
-  }
-  const result = validateStake(stake);
-  if (!result.ok) throw new Error(result.reason);
-  return stake;
 }
 
 function clampSeats(value: number | undefined): 3 | 4 {
   return value === 4 ? 4 : 3;
 }
 
-function assertGame(value: unknown): void {
-  if (!isGameId(value)) throw new Error("Only 20 Down is available.");
-}
-
-function assertMode(value: unknown): asserts value is "free" | "wager" {
-  if (value !== "free" && value !== "wager") throw new Error("Unknown table mode.");
+function assertGame(value: unknown): asserts value is "zwanzig-ab" {
+  if (!isGameId(value) || value !== "zwanzig-ab") throw new Error("Only 20 Down tables are supported.");
 }
 
 function cleanName(value: string): string {
@@ -435,49 +365,26 @@ function cleanPlayerId(value: string | undefined): string | null {
   return trimmed;
 }
 
-function cleanWallet(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const trimmed = value.trim();
-  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(trimmed)) {
-    throw new Error("That wallet address is not valid.");
-  }
-  return trimmed;
-}
-
 function cleanTableId(value: string): string {
-  const trimmed = String(value ?? "").trim();
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(trimmed)) throw new Error("That table link is not valid.");
+  const trimmed = value.trim();
+  if (!/^[A-Za-z0-9_-]{4,48}$/.test(trimmed)) throw new Error("That table code is not valid.");
   return trimmed;
-}
-
-function sortTables(tables: PublicTableRecord[]): PublicTableRecord[] {
-  return [...tables].sort((a, b) => {
-    const waiting = (table: PublicTableRecord) => (table.state === "waiting" ? 0 : 1);
-    return waiting(a) - waiting(b) || b.createdAt - a.createdAt;
-  });
-}
-
-function publicTables(tables: PublicTableRecord[]): LobbyTable[] {
-  return sortTables(tables).map((table) => ({
-    id: table.id,
-    game: table.game,
-    gameName: table.gameName,
-    mode: table.mode,
-    stake: table.stake,
-    seats: table.seats,
-    maxPlayers: table.maxPlayers,
-    minPlayers: table.minPlayers,
-    state: table.state,
-    hostName: table.hostName,
-  }));
-}
-
-function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : "That action could not be completed.";
 }
 
 function isSendableCloseCode(code: number): boolean {
   return code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code);
 }
 
-export type { RoomView };
+function messageOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : "That action could not be completed.";
+}
+
+function sortTables(tables: PublicTableRecord[]): PublicTableRecord[] {
+  return [...tables].sort((a, b) => {
+    const waiting = (a.state === "waiting" ? 0 : 1) - (b.state === "waiting" ? 0 : 1);
+    if (waiting !== 0) return waiting;
+    const full = (Number(a.seats >= a.maxPlayers) - Number(b.seats >= b.maxPlayers));
+    if (full !== 0) return full;
+    return b.createdAt - a.createdAt;
+  }).map((table) => ({ ...table, createdAt: 0 }));
+}

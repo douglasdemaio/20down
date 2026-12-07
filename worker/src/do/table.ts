@@ -6,14 +6,11 @@ import {
   STARTING_SCORE,
   ZwanzigGame,
   commitSeed,
-  formatUsdc,
-  tableFeeBaseUnits,
   type GameId,
   type Suit,
 } from "@20down/shared";
 import {
   isClientMessage,
-  type ChainStatus,
   type ClientMessage,
   type RoomPhase,
   type RoomState,
@@ -37,13 +34,10 @@ interface SeatState {
   index: number;
   playerId: string | null;
   name: string;
-  wallet: string | null;
   connected: boolean;
   ready: boolean;
   isBot: boolean;
   active: boolean;
-  deposited: boolean;
-  anted: boolean;
   done: boolean;
 }
 
@@ -53,14 +47,11 @@ interface RoundRecord extends RoundSummary {
   vrfDigest?: string | null;
 }
 
-type DeadlineKind = "turn" | "bot" | "review" | "auto-start" | "ante" | null;
+type DeadlineKind = "turn" | "bot" | "review" | "auto-start" | null;
 
 interface TableState {
   id: string;
-  mode: "free" | "wager";
   game: GameId;
-  stake: string;
-  fee: string;
   minPlayers: number;
   maxPlayers: 3 | 4;
   publicTable: boolean;
@@ -79,19 +70,12 @@ interface TableState {
   history: RoundRecord[];
   winnerSeat: number | null;
   notice: string | null;
-  anteDeadline: number | null;
   turnDeadline: number | null;
   deadlineKind: DeadlineKind;
   deadlineAt: number | null;
-  potStakes: string;
-  potFees: string;
-  chainStatus: string;
-  cluster: string;
-  wageringEnabled: boolean;
   createdAt: number;
   touchedAt: number;
   turnTimeoutMs: number;
-  anteTimeoutMs: number;
 }
 
 const BOT_NAMES = ["Mara", "Jonas", "Ilse", "Fritz", "Greta", "Otto"];
@@ -99,7 +83,7 @@ const DEAL_PAUSE_MS = 3_000;
 const BOT_DELAY_MS = 350;
 const AUTO_START_MS = 1_200;
 
-/** One Durable Object per table: seats, cards, chat, timers and escrow guards. */
+/** One Durable Object per table: seats, cards, chat, timers. */
 export class TableDurableObject extends DurableObject<Env> {
   private state: TableState | null = null;
 
@@ -123,7 +107,6 @@ export class TableDurableObject extends DurableObject<Env> {
       tableId,
       playerId: url.searchParams.get("playerId") || newPlayerId(),
       name: url.searchParams.get("name") || "Guest",
-      wallet: url.searchParams.get("wallet") || null,
       roomId: tableId,
       country: null,
     };
@@ -135,7 +118,6 @@ export class TableDurableObject extends DurableObject<Env> {
       if (seat) {
         seat.connected = true;
         seat.name = cleanName(connection.name);
-        seat.wallet = connection.wallet ?? seat.wallet;
         await this.changed();
       }
       this.send(server, { type: "room", room: this.viewFor(table, connection.playerId) });
@@ -166,7 +148,6 @@ export class TableDurableObject extends DurableObject<Env> {
       const playerId = cleanPlayerId(clientMessage.playerId);
       if (playerId) connection.playerId = playerId;
       if (clientMessage.name) connection.name = cleanName(clientMessage.name);
-      if (clientMessage.wallet !== undefined) connection.wallet = clientMessage.wallet;
       ws.serializeAttachment({ ...connection });
       return;
     }
@@ -200,22 +181,13 @@ export class TableDurableObject extends DurableObject<Env> {
     else ws.close();
   }
 
-  /* ------------------------------------------------------------------ */
-  /* RPC used by the Worker and Lobby Durable Object                     */
-  /* ------------------------------------------------------------------ */
-
   async create(input: TableCreateInput): Promise<TableResult> {
     const existing = await this.load();
     if (existing) throw new Error("That table already exists.");
-    const stake = input.stakeBaseUnits;
-    const fee = tableFeeBaseUnits(input.maxPlayers);
     const now = Date.now();
     const state: TableState = {
       id: input.id,
-      mode: input.mode,
       game: "zwanzig-ab",
-      stake: stake.toString(),
-      fee: fee.toString(),
       minPlayers: GAMES["zwanzig-ab"].minPlayers,
       maxPlayers: input.maxPlayers,
       publicTable: input.publicTable,
@@ -229,13 +201,10 @@ export class TableDurableObject extends DurableObject<Env> {
               index,
               playerId: input.hostPlayerId,
               name: input.hostName,
-              wallet: input.hostWallet,
               connected: true,
               ready: false,
               isBot: false,
               active: true,
-              deposited: input.mode === "free",
-              anted: input.mode === "free",
               done: false,
             }
           : emptySeat(index),
@@ -250,105 +219,79 @@ export class TableDurableObject extends DurableObject<Env> {
       history: [],
       winnerSeat: null,
       notice: null,
-      anteDeadline: null,
       turnDeadline: null,
       deadlineKind: null,
       deadlineAt: null,
-      potStakes: "0",
-      potFees: "0",
-      chainStatus: input.mode === "wager" ? "wagering paused" : "off",
-      cluster: input.cluster,
-      wageringEnabled: input.wageringEnabled,
       createdAt: now,
       touchedAt: now,
       turnTimeoutMs: input.turnTimeoutMs,
-      anteTimeoutMs: input.anteTimeoutMs,
     };
-    if (input.vsBots && input.mode === "free") this.fillBots(state);
+
+    if (input.vsBots) {
+      this.fillBots(state);
+      state.deadlineKind = "auto-start";
+      state.deadlineAt = Date.now() + AUTO_START_MS;
+      await this.ctx.storage.setAlarm(state.deadlineAt);
+    }
+
     this.state = state;
     await this.persist();
+    await this.lobbyStub().updateTable(this.toLobby(state)).catch(() => undefined);
     return { view: this.viewFor(state, input.hostPlayerId), lobby: this.toLobby(state) };
   }
 
-  async join(playerId: string, name?: string, wallet?: string | null): Promise<TableResult> {
+  async join(playerId: string, name?: string): Promise<TableResult> {
     const state = await this.load();
     if (!state) throw new Error("That table is no longer available.");
-    if (state.state !== "waiting") throw new Error("That table has already started.");
+    if (state.state !== "waiting") throw new Error("That table is already in progress.");
     const existing = this.seatOf(state, playerId);
     if (existing) {
       existing.connected = true;
       if (name) existing.name = cleanName(name);
-      if (wallet) existing.wallet = wallet;
       await this.changed();
       return { view: this.viewFor(state, playerId), lobby: this.toLobby(state) };
     }
-    const open = state.seats.find((seat) => seat.playerId === null);
-    if (!open) throw new Error("That table is full.");
-    if (state.mode === "wager" && !wallet) throw new Error("Connect a wallet to join a wager table.");
-    Object.assign(open, {
-      index: open.index,
+    const seat = state.seats.find((entry) => entry.playerId === null);
+    if (!seat) throw new Error("That table is full.");
+    Object.assign(seat, {
       playerId,
-      name: cleanName(name || "Player"),
-      wallet: wallet ?? null,
+      name: cleanName(name ?? "Guest"),
       connected: true,
       ready: false,
       isBot: false,
       active: true,
-      deposited: state.mode === "free",
-      anted: state.mode === "free",
       done: false,
-    } satisfies SeatState);
+    } satisfies Partial<SeatState>);
     await this.changed();
     return { view: this.viewFor(state, playerId), lobby: this.toLobby(state) };
   }
 
-  async reconnect(playerId: string, name?: string, wallet?: string | null): Promise<RoomView> {
+  async reconnect(playerId: string, name?: string): Promise<RoomView> {
     const state = await this.load();
     if (!state) throw new Error("That table is no longer available.");
     const seat = this.seatOf(state, playerId);
     if (!seat) throw new Error("You are not seated at this table.");
     seat.connected = true;
     if (name) seat.name = cleanName(name);
-    if (wallet) seat.wallet = wallet;
     await this.changed();
     return this.viewFor(state, playerId);
   }
 
-  async canLeave(playerId: string): Promise<CanLeaveResult> {
-    const state = await this.load();
-    if (!state) return { ok: true };
-    const seat = this.seatOf(state, playerId);
-    if (!seat) return { ok: true };
-    if (
-      state.mode === "wager" &&
-      seat.deposited &&
-      state.state !== "resolved" &&
-      state.state !== "voided"
-    ) {
-      return {
-        ok: false,
-        reason: "Your USDC is in escrow at this table. Request a refund here before joining another table.",
-      };
-    }
+  async canLeave(_playerId: string): Promise<CanLeaveResult> {
     return { ok: true };
   }
 
   async leave(playerId: string): Promise<void> {
     const state = await this.load();
     if (!state) return;
-    const guard = await this.canLeave(playerId);
-    if (!guard.ok) throw new Error(guard.reason);
     const seat = this.seatOf(state, playerId);
-    if (!seat) return;
-    if (seat.isBot) return;
+    if (!seat || seat.isBot) return;
     if (state.state !== "waiting") {
       seat.connected = false;
       await this.changed();
       return;
     }
     state.seats[seat.index] = emptySeat(seat.index);
-    state.potStakes = (BigInt(state.potStakes) - BigInt(state.stake)).toString();
-    state.potFees = (BigInt(state.potFees) - BigInt(state.fee)).toString();
     if (state.hostSeat === seat.index) {
       const host = this.occupied(state)[0];
       if (host) {
@@ -403,10 +346,6 @@ export class TableDurableObject extends DurableObject<Env> {
         await this.afterAction(state);
         return;
       }
-      case "deposited":
-        this.markDeposited(state, seat, message.signature);
-        await this.changed();
-        return;
       case "chat":
         await this.publishChat(state, seat, message.text);
         return;
@@ -435,7 +374,6 @@ export class TableDurableObject extends DurableObject<Env> {
     return this.toLobby(state);
   }
 
-  /** Deterministic entry point for tests; the runtime calls `alarm()` itself. */
   async runDueWork(): Promise<void> {
     await this.alarm();
   }
@@ -451,11 +389,6 @@ export class TableDurableObject extends DurableObject<Env> {
     if (state.deadlineKind === "auto-start") {
       if (this.everyoneReady(state)) await this.startGame(state);
       else await this.changed();
-      return;
-    }
-    if (state.deadlineKind === "ante") {
-      this.finalizeAnte(state);
-      await this.changed();
       return;
     }
 
@@ -483,19 +416,11 @@ export class TableDurableObject extends DurableObject<Env> {
     await this.changed();
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Game flow                                                           */
-  /* ------------------------------------------------------------------ */
-
   private async startGame(state: TableState): Promise<void> {
     if (state.state !== "waiting") throw new Error("This game has already started.");
     const seats = this.occupied(state);
     if (seats.length < state.minPlayers) throw new Error(`20 Down needs at least ${state.minPlayers} players.`);
     if (!this.everyoneReady(state)) throw new Error("Every player must be ready first.");
-    if (state.mode === "wager") {
-      if (!state.wageringEnabled) throw new Error("Wagering is paused until audit and legal sign-off.");
-      if (!seats.every((seat) => seat.deposited)) throw new Error("Every player must deposit first.");
-    }
 
     const seedBytes = new Uint8Array(32);
     crypto.getRandomValues(seedBytes);
@@ -518,11 +443,8 @@ export class TableDurableObject extends DurableObject<Env> {
     state.notice = null;
     state.deadlineKind = null;
     state.deadlineAt = null;
-    state.potStakes = (BigInt(state.stake) * BigInt(seats.length)).toString();
-    state.potFees = (BigInt(state.fee) * BigInt(seats.length)).toString();
     for (const seat of seats) {
       seat.active = true;
-      seat.anted = true;
       seat.done = false;
     }
     await this.scheduleNext(state);
@@ -532,7 +454,7 @@ export class TableDurableObject extends DurableObject<Env> {
   private async setReady(state: TableState, seat: SeatState, ready: boolean): Promise<void> {
     if (state.state !== "waiting") throw new Error("The game has already started.");
     if (seat.isBot) return;
-    seat.ready = state.mode === "wager" ? seat.deposited : ready;
+    seat.ready = ready;
     if (this.everyoneReady(state) && this.occupied(state).length >= state.minPlayers) {
       state.deadlineKind = "auto-start";
       state.deadlineAt = Date.now() + AUTO_START_MS;
@@ -594,7 +516,6 @@ export class TableDurableObject extends DurableObject<Env> {
   private async scheduleNext(state: TableState): Promise<void> {
     const game = this.game(state);
     const actor = game.currentActor();
-    state.anteDeadline = null;
     if (actor === null) {
       state.deadlineKind = null;
       state.deadlineAt = null;
@@ -623,7 +544,6 @@ export class TableDurableObject extends DurableObject<Env> {
     state.winnerSeat = winner;
     state.revealedSeed = state.seed;
     state.turnDeadline = null;
-    state.anteDeadline = null;
     state.deadlineKind = null;
     state.deadlineAt = null;
 
@@ -643,14 +563,9 @@ export class TableDurableObject extends DurableObject<Env> {
       carryOver: false,
       seedCommitment: state.seedCommitment,
       seed: state.seed,
-      signature: null,
     };
     state.lastRound = summary;
-    state.notice =
-      state.mode === "wager"
-        ? `${rows[winner]?.name ?? "A player"} reached zero first. Settlement is pending.`
-        : `${rows[winner]?.name ?? "A player"} reached zero first and wins the game.`;
-    if (state.mode === "wager") state.chainStatus = "settlement pending";
+    state.notice = `${rows[winner]?.name ?? "A player"} reached zero first and wins the game.`;
 
     const logHash = state.seed
       ? bytesToHex(
@@ -671,41 +586,6 @@ export class TableDurableObject extends DurableObject<Env> {
     });
   }
 
-  private finalizeAnte(state: TableState): void {
-    for (const seat of this.occupied(state)) {
-      if (!seat.anted) seat.active = false;
-      seat.anted = false;
-      seat.done = false;
-    }
-    const survivors = this.occupied(state).filter((seat) => seat.active);
-    state.anteDeadline = null;
-    state.deadlineKind = null;
-    state.deadlineAt = null;
-    if (survivors.length < 2) {
-      state.state = "voided";
-      state.phase = "voided";
-      state.notice = "Not enough players re-anted. The table was voided.";
-      return;
-    }
-    state.round += 1;
-    state.state = "in-progress";
-    state.phase = "lobby";
-    state.notice = "The pot carries over. A fresh deal is starting.";
-  }
-
-  private markDeposited(state: TableState, seat: SeatState, signature: string): void {
-    if (state.mode !== "wager") return;
-    if (seat.deposited) return;
-    if (!signature.trim()) throw new Error("A deposit signature is required.");
-    seat.deposited = true;
-    seat.anted = true;
-    seat.ready = true;
-    state.potStakes = (BigInt(state.potStakes) + BigInt(state.stake)).toString();
-    state.potFees = (BigInt(state.potFees) + BigInt(state.fee)).toString();
-    state.chainStatus = "deposit recorded locally; chain verification pending";
-    state.notice = `${seat.name} deposited ${formatUsdc(BigInt(state.stake) + BigInt(state.fee))} USDC.`;
-  }
-
   private everyoneReady(state: TableState): boolean {
     return this.occupied(state).every((seat) => seat.ready || seat.isBot);
   }
@@ -720,21 +600,14 @@ export class TableDurableObject extends DurableObject<Env> {
         index: seat.index,
         playerId: newBotId(state.id),
         name,
-        wallet: null,
         connected: true,
         ready: true,
         isBot: true,
         active: true,
-        deposited: true,
-        anted: true,
         done: false,
       } satisfies SeatState);
     }
   }
-
-  /* ------------------------------------------------------------------ */
-  /* Views and persistence                                               */
-  /* ------------------------------------------------------------------ */
 
   private viewFor(state: TableState, playerId: string | null): RoomView {
     const viewer = playerId ? this.seatOf(state, playerId) : null;
@@ -750,9 +623,6 @@ export class TableDurableObject extends DurableObject<Env> {
       id: state.id,
       game: "zwanzig-ab",
       gameName: GAMES["zwanzig-ab"].name,
-      mode: state.mode,
-      stake: state.mode === "wager" ? state.stake : null,
-      fee: state.mode === "wager" ? state.fee : null,
       state: state.state,
       phase: this.effectivePhase(state),
       round: state.snapshot?.dealNumber ?? state.round,
@@ -764,18 +634,13 @@ export class TableDurableObject extends DurableObject<Env> {
       currentSeat: game?.currentActor() ?? null,
       turnDeadline: state.turnDeadline,
       serverTime: Date.now(),
-      potStakes: state.potStakes,
-      potFees: state.potFees,
       seedCommitment: state.seedCommitment,
       revealedSeed: state.revealedSeed,
-      vrfDigest: state.vrfDigest,
       zwanzig,
       lastRound: state.lastRound,
       winnerSeat: state.winnerSeat,
       verifyUrl: state.seedCommitment ? `/api/verify?room=${state.id}&round=${state.round}` : null,
-      chain: this.chainView(state),
       notice: state.notice,
-      anteDeadline: state.anteDeadline,
       turnTimeoutMs: state.turnTimeoutMs,
     };
   }
@@ -785,8 +650,6 @@ export class TableDurableObject extends DurableObject<Env> {
       id: state.id,
       game: "zwanzig-ab",
       gameName: GAMES["zwanzig-ab"].name,
-      mode: state.mode,
-      stake: state.mode === "wager" ? state.stake : null,
       seats: this.occupied(state).length,
       maxPlayers: state.maxPlayers,
       minPlayers: state.minPlayers,
@@ -797,24 +660,9 @@ export class TableDurableObject extends DurableObject<Env> {
     };
   }
 
-  private chainView(state: TableState): ChainStatus | null {
-    if (state.mode !== "wager") return null;
-    return {
-      enabled: state.wageringEnabled,
-      cluster: state.cluster,
-      tablePda: null,
-      escrowPda: null,
-      createSignature: null,
-      lastSignature: null,
-      status: state.chainStatus,
-      explorerUrl: null,
-    };
-  }
-
   private effectivePhase(state: TableState): RoomPhase {
     if (state.state === "waiting") return "lobby";
     if (state.state === "starting") return "countdown";
-    if (state.state === "ante") return "ante";
     if (state.state === "resolved") return "resolved";
     if (state.state === "voided") return "voided";
     if (!state.snapshot) return state.phase;
@@ -831,9 +679,7 @@ export class TableDurableObject extends DurableObject<Env> {
       connected: seat.connected,
       ready: seat.ready,
       isBot: seat.isBot,
-      wallet: seat.wallet,
       active: seat.active,
-      anted: seat.anted,
       done: seat.done,
     };
   }
@@ -923,13 +769,10 @@ function emptySeat(index: number): SeatState {
     index,
     playerId: null,
     name: "",
-    wallet: null,
     connected: false,
     ready: false,
     isBot: false,
     active: false,
-    deposited: false,
-    anted: false,
     done: false,
   };
 }

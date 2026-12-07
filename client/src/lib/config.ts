@@ -2,12 +2,6 @@ export interface RuntimeConfig {
   apiBaseUrl: string;
   wsUrl: string;
   mock: boolean;
-  cluster: string;
-  rpcUrl: string;
-  programId: string;
-  usdcMint: string;
-  wageringEnabled: boolean;
-  explorerClusterSuffix: string;
 }
 
 declare global {
@@ -20,12 +14,6 @@ const defaults: RuntimeConfig = {
   apiBaseUrl: "http://localhost:8787",
   wsUrl: "",
   mock: true,
-  cluster: "mainnet-beta",
-  rpcUrl: "https://api.mainnet-beta.solana.com",
-  programId: "",
-  usdcMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-  wageringEnabled: false,
-  explorerClusterSuffix: "",
 };
 
 const runtime = typeof window === "undefined" ? {} : (window.__20DOWN_CONFIG__ ?? {});
@@ -43,15 +31,3 @@ export const WS_URL = (() => {
   const base = config.apiBaseUrl.replace(/^http/, "ws");
   return `${base}/ws`;
 })();
-
-export const RPC_ENDPOINT = config.rpcUrl || defaults.rpcUrl;
-
-export function explorerTxUrl(signature: string): string {
-  const suffix = config.explorerClusterSuffix;
-  return `https://explorer.solana.com/tx/${signature}${suffix}`;
-}
-
-export function explorerAddressUrl(address: string): string {
-  const suffix = config.explorerClusterSuffix;
-  return `https://explorer.solana.com/address/${address}${suffix}`;
-}

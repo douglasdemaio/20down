@@ -7,7 +7,6 @@ import { LobbyPage } from "@/pages/lobby-page";
 import { TablePage } from "@/pages/table-page";
 import { RulesIndexPage, RulesPage } from "@/pages/rules-page";
 import { VerifyPage } from "@/pages/verify-page";
-import { SettingsPage } from "@/pages/settings-page";
 import { NotFoundPage } from "@/pages/not-found-page";
 
 export function App() {
@@ -22,7 +21,6 @@ export function App() {
           <Route path="/rules" element={<RulesIndexPage />} />
           <Route path="/rules/:slug" element={<RulesPage />} />
           <Route path="/verify" element={<VerifyPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>

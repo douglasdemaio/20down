@@ -2,6 +2,8 @@ import type { Env } from "./types.js";
 
 const DEFAULT_ORIGINS = [
   "https://douglasdemaio.github.io",
+  "https://20-down.com",
+  "https://www.20-down.com",
   "http://localhost:5173",
   "http://localhost:4173",
 ];
@@ -71,8 +73,4 @@ export function isGeoBlocked(country: string | null | undefined, env: Pick<Env, 
 
 export function requestCountry(request: Request<unknown, IncomingRequestCfProperties>): string | null {
   return request.cf?.country ?? null;
-}
-
-export function wageringEnabled(env: Pick<Env, "WAGERING_ENABLED">): boolean {
-  return env.WAGERING_ENABLED === "true";
 }

@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { useLocation } from "react-router-dom";
-import { useWallet } from "@solana/wallet-adapter-react";
 import type { Suit } from "@20down/shared";
 import type {
   ClientMessage,
@@ -31,15 +30,11 @@ export interface ChatEntry {
 
 interface CreateOptions {
   game: "zwanzig-ab";
-  mode: "free" | "wager";
-  stakeBaseUnits?: string;
   maxPlayers?: number;
   vsBots?: boolean;
 }
 
 interface QuickMatchOptions {
-  mode: "free" | "wager";
-  stakeBaseUnits?: string;
   maxPlayers?: number;
 }
 
@@ -48,7 +43,6 @@ interface GameSocketValue {
   playerId: string | null;
   name: string;
   setName: (name: string) => void;
-  wallet: string | null;
   lobby: LobbyTable[];
   room: RoomView | null;
   chat: ChatEntry[];
@@ -67,7 +61,6 @@ interface GameSocketValue {
   playCard: (card: string) => void;
   nextDeal: () => void;
   rematch: () => void;
-  markDeposited: (signature: string) => void;
   sendChat: (text: string) => void;
   refreshLobby: () => void;
 }
@@ -76,8 +69,6 @@ const GameSocketContext = createContext<GameSocketValue | null>(null);
 const ID_KEY = "20down.player.v1";
 
 export function GameSocketProvider({ children }: { children: React.ReactNode }) {
-  const { publicKey } = useWallet();
-  const wallet = publicKey?.toBase58() ?? null;
   const location = useLocation();
 
   const [status, setStatus] = useState<SocketStatus>("connecting");
@@ -93,7 +84,6 @@ export function GameSocketProvider({ children }: { children: React.ReactNode }) 
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef(0);
   const nameRef = useRef("Guest");
-  const walletRef = useRef<string | null>(null);
   const playerRef = useRef<string | null>(null);
   const roomRef = useRef<RoomView | null>(null);
   const pendingRef = useRef<((tableId: string) => void) | null>(null);
@@ -113,20 +103,6 @@ export function GameSocketProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     nameRef.current = name;
   }, [name]);
-
-  useEffect(() => {
-    walletRef.current = wallet;
-    const socket = socketRef.current;
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(
-        JSON.stringify({
-          type: "hello",
-          wallet: wallet ?? undefined,
-          roomId: viewingRoomId(),
-        }),
-      );
-    }
-  }, [wallet, viewingRoomId]);
 
   useEffect(() => {
     setNameState(loadName());
@@ -210,7 +186,6 @@ export function GameSocketProvider({ children }: { children: React.ReactNode }) 
             type: "hello",
             playerId: playerRef.current ?? undefined,
             name: nameRef.current,
-            wallet: walletRef.current ?? undefined,
             roomId: viewingRoomId(),
           }),
         );
@@ -240,9 +215,8 @@ export function GameSocketProvider({ children }: { children: React.ReactNode }) 
       });
 
       if (config.mock) {
-        // The mock transport is open immediately but still fires an open event.
         queueMicrotask(() => {
-          socket.dispatchEvent(new Event("open"));
+          (socket as unknown as { triggerOpen?: () => void }).triggerOpen?.();
         });
       }
     };
@@ -279,7 +253,7 @@ export function GameSocketProvider({ children }: { children: React.ReactNode }) 
       setError(null);
       setChat([]);
       pendingRef.current = onCreated ?? null;
-      if (!send({ type: "create", ...options, name: nameRef.current, wallet: walletRef.current ?? undefined })) {
+      if (!send({ type: "create", ...options, name: nameRef.current })) {
         pendingRef.current = null;
         setError("Connecting to the game server. Please try again in a moment.");
       }
@@ -292,7 +266,7 @@ export function GameSocketProvider({ children }: { children: React.ReactNode }) 
       if (roomRef.current?.id === tableId) return;
       setError(null);
       setChat([]);
-      if (!send({ type: "join", tableId, name: nameRef.current, wallet: walletRef.current ?? undefined })) {
+      if (!send({ type: "join", tableId, name: nameRef.current })) {
         setError("Connecting to the game server. Please try again in a moment.");
       }
     },
@@ -304,7 +278,7 @@ export function GameSocketProvider({ children }: { children: React.ReactNode }) 
       setError(null);
       setChat([]);
       pendingRef.current = onMatched ?? null;
-      if (!send({ type: "quickMatch", ...options, name: nameRef.current, wallet: walletRef.current ?? undefined })) {
+      if (!send({ type: "quickMatch", ...options, name: nameRef.current })) {
         pendingRef.current = null;
         setError("Connecting to the game server. Please try again in a moment.");
       }
@@ -318,7 +292,6 @@ export function GameSocketProvider({ children }: { children: React.ReactNode }) 
       playerId,
       name,
       setName,
-      wallet,
       lobby,
       room,
       chat,
@@ -337,29 +310,13 @@ export function GameSocketProvider({ children }: { children: React.ReactNode }) 
       playCard: (card) => send({ type: "playCard", card }),
       nextDeal: () => send({ type: "nextDeal" }),
       rematch: () => send({ type: "rematch" }),
-      markDeposited: (signature) => send({ type: "deposited", signature }),
       sendChat: (text) => {
         const clean = text.trim().slice(0, 200);
         if (clean) send({ type: "chat", text: clean });
       },
       refreshLobby: () => send({ type: "lobby" }),
     }),
-    [
-      status,
-      playerId,
-      name,
-      setName,
-      wallet,
-      lobby,
-      room,
-      chat,
-      error,
-      notice,
-      createTable,
-      joinTable,
-      quickMatch,
-      send,
-    ],
+    [status, playerId, name, setName, lobby, room, chat, error, notice, createTable, joinTable, quickMatch, send],
   );
 
   return <GameSocketContext.Provider value={value}>{children}</GameSocketContext.Provider>;

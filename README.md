@@ -1,98 +1,62 @@
 # 20 Down
 
-A three- or four-player trick-taking game with free play against bots and
-mainnet USDC wagering on Solana.
+A free, mobile-friendly trick-taking card game for 3–4 players. Play in the browser
+against bots or invite friends to the same table.
 
-The product is being rebuilt as a static GitHub Pages client backed by
-Cloudflare Workers and Durable Objects. The approved design and staged plan
-live in:
+Live site: [20-down.com](https://20-down.com/)
 
-- `docs/superpowers/specs/2026-11-22-20down-redesign-design.md`
-- `docs/superpowers/plans/2026-11-22-20down-redesign.md`
-- `docs/20down-phase0-spikes.md`
+## What it is
 
-> **Launch status:** free play is the product today. Mainnet wagering stays
-> disabled until an independent security audit and legal/jurisdictional
-> sign-off are complete. `wageringEnabled` is `false` in the shipped client
-> config.
+- **Game:** 20 Down (*Zwanzig ab*) — start at 20 points and trick your way down to zero.
+- **Players:** 3 or 4 at a table.
+- **Modes:** free play with bots, or open a table and share the link with friends.
+- **Frontend:** static Vite + React app on GitHub Pages.
+- **Backend:** Cloudflare Worker + Durable Objects for lobby, tables, reconnects, and verification records.
 
-## Repository layout
+## Repo layout
 
-```
-client/     Vite + React + TypeScript static frontend deployed to GitHub Pages
-packages/   Shared 20 Down engine, RNG, settlement rules and wire protocol
-worker/     Cloudflare Worker + Durable Objects backend
-programs/   Anchor programs; wagerwake is the legacy devnet program only
-scripts/    Legacy devnet bootstrap utilities
-docs/       Design, implementation plan, rules and phase findings
+```text
+client/     Vite + React frontend (static build to client/dist)
+worker/     Cloudflare Worker + Durable Objects
+packages/   shared game logic, protocol, RNG, and tests
+docs/       rules and fairness notes
+tips/       tip-jar QR assets
 ```
 
-The deployed devnet program `CrjnJ5xQjSYUw4vkKKRfWtQFCc58EoA82ZXodNDwjHXt` is
-retained for history and testing only. It is not modified, redeployed, or used
-by the new product. A new mainnet program will get a new program ID and
-treasury.
-
-## Game and stakes
-
-- 32-card deck: A, 10, K, Q, J, 9, 8, 7 in each suit.
-- Start at 20 points. Win a trick to remove 1 point. Take no tricks and add 5.
-- Hearts as trump doubles every score change; diamonds forces everyone to play.
-- Stake presets: `0.10`, `0.25`, `0.50` and `1.00` USDC per player. The `1.00`
-  preset is a per-player ceiling, not a total pot cap.
-- Platform fee: `0.02` USDC per player, charged once at settlement.
-- Free tables are 3 or 4 players and may be filled by bots. USDC tables are
-  human-only.
-
-## Develop locally
-
-Requires Node 20 or newer.
+## Local development
 
 ```bash
 npm install
-npm run dev
+npm run dev:client    # frontend
+npm run dev:worker    # Worker locally (wrangler)
 ```
 
-The dev server runs the static client on <http://localhost:5173/>. By
-default `client/public/config.js` uses the in-browser mock Worker, so the
-lobby, quick match, table deep links and a full bot game work without a backend
-or wallet.
+The frontend reads runtime config from `client/public/config.js`:
 
-### Runtime config
+| Field | Purpose |
+|---|---|
+| `apiBaseUrl` | Worker base URL (empty string for same-origin) |
+| `wsUrl` | Optional explicit WebSocket URL |
+| `mock` | `true` uses an in-browser demo Worker; `false` uses the real Worker |
 
-`client/public/config.js` is shipped with the static site and read at startup,
-so the same build can be promoted without rebuilding:
+For local Worker development, point `apiBaseUrl` at `http://localhost:8787`, set `mock` to
+`false`, and run `npm run dev:worker`.
 
-| Key | Purpose |
-| --- | ------- |
-| `apiBaseUrl` | Worker HTTP origin; empty means same-origin API routes |
-| `wsUrl` | Explicit WebSocket URL; empty derives it from `apiBaseUrl` |
-| `mock` | `true` uses the local browser simulator; `false` uses the Worker |
-| `rpcUrl` | Solana mainnet RPC endpoint for wallet adapter connections |
-| `programId` | Mainnet program ID (empty until Phase 5) |
-| `wageringEnabled` | Master switch; stays `false` until audit and legal sign-off |
+## Verification
 
-The GitHub Pages workflow builds `client/` and deploys `client/dist`, including
-a `404.html` copy of the SPA shell and a `CNAME` file so `/table/<id>` deep
-links and the custom domain work on GitHub Pages.
+The app exposes a verify page (`/verify`) and Worker endpoint (`GET /api/verify?room=...&round=...`).
+Before each deal the server publishes a SHA-256 seed commitment. After the game ends it reveals the
+seed so the shuffle/deal can be re-derived.
+
+## Tips
+
+20 Down is free to play. The in-app tip jar is optional and static (PayPal link / QR and a copyable
+EURC address). Tips do not unlock anything.
 
 ## Checks
 
 ```bash
-npm run typecheck   # shared package, static client and Worker
-npm test            # shared engine, RNG, parity and Worker/DO integration tests
-npm run build       # type-check and build the static client
+npm run typecheck
+npm test
+npm run build
 ```
-
-Run the Worker locally with `npm run dev:worker` (port 8787). To point the
-static client at it, set `mock: false` in `client/public/config.js`.
-
-## Player protection
-
-The client keeps an 18+ and terms gate, jurisdiction check, per-session loss
-limit and responsible-gambling links in the gate, header, footer and settings.
-Geo blocking is enforced by the Worker once configured. Free tables never ask
-for a wallet signature.
-
-## License
-
-MIT.

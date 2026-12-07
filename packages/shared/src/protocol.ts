@@ -1,15 +1,14 @@
 /**
- * Realtime protocol shared by the Node game server and the browser client.
+ * Realtime protocol shared by the Worker and the browser client.
  *
  * Every message is plain JSON. The server is authoritative for all game state;
- * the client only ever sends card-play intents and never computes an outcome
- * that is paid out.
+ * the client only ever sends intents.
  */
 
 import type { Suit, ZwanzigView } from "./games/zwanzig.js";
-import type { GameId, PlayMode } from "./types.js";
+import type { GameId } from "./types.js";
 
-export type RoomState = "waiting" | "starting" | "in-progress" | "ante" | "resolved" | "voided";
+export type RoomState = "waiting" | "starting" | "in-progress" | "resolved" | "voided";
 
 export type RoomPhase =
   | "lobby"
@@ -18,7 +17,6 @@ export type RoomPhase =
   | "exchange"
   | "play"
   | "scored"
-  | "ante"
   | "resolved"
   | "voided";
 
@@ -28,9 +26,7 @@ export interface SeatPublic {
   connected: boolean;
   ready: boolean;
   isBot: boolean;
-  wallet: string | null;
   active: boolean;
-  anted: boolean;
   /** Set once the seat has finished its turn in the current round. */
   done: boolean;
 }
@@ -53,31 +49,12 @@ export interface RoundSummary {
   seedCommitment?: string | null;
   /** Published only after the round is over. */
   seed?: string | null;
-  /** Settlement transaction, when playing for USDC. */
-  signature?: string | null;
-}
-
-export interface ChainStatus {
-  enabled: boolean;
-  cluster: string | null;
-  tablePda: string | null;
-  escrowPda: string | null;
-  createSignature: string | null;
-  lastSignature: string | null;
-  /** Human-readable state of the on-chain leg. */
-  status: string;
-  explorerUrl: string | null;
 }
 
 export interface RoomView {
   id: string;
   game: GameId;
   gameName: string;
-  mode: PlayMode;
-  /** Stake per player per round, in USDC base units. */
-  stake: string | null;
-  /** Platform fee per player, in USDC base units. */
-  fee: string | null;
   state: RoomState;
   phase: RoomPhase;
   round: number;
@@ -89,18 +66,13 @@ export interface RoomView {
   currentSeat: number | null;
   turnDeadline: number | null;
   serverTime: number;
-  potStakes: string;
-  potFees: string;
   seedCommitment: string | null;
   revealedSeed: string | null;
-  vrfDigest: string | null;
   zwanzig: ZwanzigView | null;
   lastRound: RoundSummary | null;
   winnerSeat: number | null;
   verifyUrl: string | null;
-  chain: ChainStatus | null;
   notice: string | null;
-  anteDeadline: number | null;
   turnTimeoutMs: number;
 }
 
@@ -108,25 +80,11 @@ export interface LobbyTable {
   id: string;
   game: GameId;
   gameName: string;
-  mode: PlayMode;
-  stake: string | null;
   seats: number;
   maxPlayers: number;
   minPlayers: number;
   state: RoomState;
   hostName: string;
-}
-
-export interface TxRequest {
-  kind: "join" | "ante" | "leave";
-  tablePda: string;
-  player: string;
-}
-
-export interface TxResponse {
-  transaction: string;
-  /** Human-readable hint for the client. */
-  message?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -138,7 +96,6 @@ export type ClientMessage =
       type: "hello";
       playerId?: string;
       name?: string;
-      wallet?: string;
       /** The table the browser is currently viewing, if any. */
       roomId?: string;
     }
@@ -146,21 +103,15 @@ export type ClientMessage =
   | {
       type: "create";
       game: GameId;
-      mode: PlayMode;
-      stakeBaseUnits?: string;
       name?: string;
-      wallet?: string;
       vsBots?: boolean;
       maxPlayers?: number;
     }
-  | { type: "join"; tableId: string; name?: string; wallet?: string }
+  | { type: "join"; tableId: string; name?: string }
   | {
       type: "quickMatch";
-      mode: PlayMode;
-      stakeBaseUnits?: string;
       maxPlayers?: number;
       name?: string;
-      wallet?: string;
     }
   | { type: "leave" }
   | { type: "ready"; ready: boolean }
@@ -171,7 +122,6 @@ export type ClientMessage =
   | { type: "playCard"; card: string }
   | { type: "nextDeal" }
   | { type: "rematch" }
-  | { type: "deposited"; signature: string }
   | { type: "chat"; text: string }
   | { type: "ping" };
 
@@ -211,13 +161,10 @@ const CLIENT_MESSAGE_TYPES = new Set<ClientMessage["type"]>([
   "playCard",
   "nextDeal",
   "rematch",
-  "deposited",
   "chat",
   "ping",
 ]);
 
 export const WS_PATH = "/ws";
 export const LOBBY_PATH = "/api/lobby";
-export const TX_PATH = "/api/tx";
-export const TX_SUBMIT_PATH = "/api/tx/submit";
 export const HEALTH_PATH = "/health";

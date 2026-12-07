@@ -2,14 +2,13 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   CheckCircle2,
-  ExternalLink,
   Loader2,
   Scale,
   ShieldCheck,
   XCircle,
 } from "lucide-react";
 import { commitSeed } from "@20down/shared";
-import { API_BASE_URL, explorerTxUrl } from "@/lib/config";
+import { API_BASE_URL } from "@/lib/config";
 
 interface RecordPayload {
   round: number;
@@ -26,8 +25,6 @@ interface RecordPayload {
 
 interface VerifyResponse {
   room: string;
-  cluster: string;
-  programId: string;
   record: RecordPayload;
 }
 
@@ -83,8 +80,8 @@ export function VerifyPage() {
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-parchment-200/65 sm:text-base">
             Enter a table code (and optionally a round) to pull the published record. The verifier
-            checks the revealed seed against the commitment published before play, then checks the
-            oracle-attested record attached to settlement.
+            checks the revealed seed against the commitment published before play and shows the
+            recorded round details.
           </p>
         </div>
       </div>
@@ -147,18 +144,7 @@ function RecordView({ data }: { data: VerifyResponse }) {
             <p className="mt-1 font-mono text-xs text-parchment-200/50">room {data.room}</p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="chip">{data.cluster}</span>
-            <span className="chip">program {short(data.programId)}</span>
-            {record.signature ? (
-              <a
-                href={explorerTxUrl(record.signature)}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="chip text-brass-300 hover:text-brass-400"
-              >
-                settlement tx <ExternalLink className="h-2.5 w-2.5" />
-              </a>
-            ) : null}
+            <span className="chip">free play</span>
           </div>
         </div>
       </div>
@@ -245,19 +231,13 @@ function buildChecks(record: RecordPayload): Check[] {
     }
   }
 
-  checks.push({
-    label: "Oracle-attested play record",
-    ok: Boolean(record.logHash || record.vrfDigest || record.signature),
-    detail: record.logHash
-      ? `log hash ${record.logHash.slice(0, 18)}…`
-      : record.vrfDigest
-        ? `vrf digest ${record.vrfDigest.slice(0, 18)}…`
-        : "No signed record attached to this round.",
-  });
+  if (record.logHash) {
+    checks.push({
+      label: "Play log hash",
+      ok: true,
+      detail: `log hash ${record.logHash.slice(0, 18)}…`,
+    });
+  }
 
   return checks;
-}
-
-function short(value: string): string {
-  return `${value.slice(0, 4)}…${value.slice(-4)}`;
 }

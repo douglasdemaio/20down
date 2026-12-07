@@ -1,4 +1,4 @@
-import { Bot, Check, CircleDashed, Crown, Wallet } from "lucide-react";
+import { Bot, Check, CircleDashed, Crown } from "lucide-react";
 import type { RoomView } from "@20down/shared/protocol";
 
 export function SeatList({ room }: { room: RoomView }) {
@@ -11,13 +11,9 @@ export function SeatList({ room }: { room: RoomView }) {
           room.state === "waiting"
             ? seat.isBot
               ? "Bot · ready"
-              : room.mode === "wager"
-                ? seat.ready
-                  ? "Deposited"
-                  : "Awaiting deposit"
-                : seat.ready
-                  ? "Ready"
-                  : "Waiting"
+              : seat.ready
+                ? "Ready"
+                : "Waiting"
             : !seat.active
               ? "Out of round"
               : turn
@@ -50,7 +46,6 @@ export function SeatList({ room }: { room: RoomView }) {
               </p>
               <p className="mt-0.5 flex items-center gap-1 text-[10px] text-parchment-200/40">
                 {seat.isBot ? <Bot className="h-3 w-3" /> : null}
-                {seat.wallet ? <Wallet className="h-3 w-3" /> : null}
                 {status}
               </p>
             </div>

@@ -1,13 +1,5 @@
-import {
-  ANTE_TIMEOUT_MS,
-  MAX_STAKE_BASE_UNITS,
-  MIN_STAKE_BASE_UNITS,
-  PLATFORM_FEE_PER_PLAYER_BASE_UNITS,
-  STAKE_PRESETS_BASE_UNITS,
-  TURN_TIMEOUT_MS,
-  USDC_MINT_MAINNET,
-} from "@20down/shared";
-import { isAllowedOrigin, isGeoBlocked, jsonResponse, requestCountry, wageringEnabled } from "./config.js";
+const TURN_TIMEOUT_MS = 60_000;
+import { isAllowedOrigin, isGeoBlocked, jsonResponse, requestCountry } from "./config.js";
 import type { Env } from "./types.js";
 
 export { LobbyDurableObject } from "./do/lobby.js";
@@ -51,9 +43,6 @@ export default {
         {
           ok: true,
           service: "20down-backend",
-          cluster: env.CLUSTER || "mainnet-beta",
-          chainEnabled: wageringEnabled(env),
-          programId: env.PROGRAM_ID || null,
           now: Date.now(),
         },
         request,
@@ -64,17 +53,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/config") {
       return jsonResponse(
         {
-          cluster: env.CLUSTER || "mainnet-beta",
-          programId: env.PROGRAM_ID || "",
-          usdcMint: env.USDC_MINT || USDC_MINT_MAINNET,
-          treasury: "",
-          feePerPlayer: PLATFORM_FEE_PER_PLAYER_BASE_UNITS.toString(),
-          minStake: MIN_STAKE_BASE_UNITS.toString(),
-          maxStake: MAX_STAKE_BASE_UNITS.toString(),
-          stakePresets: STAKE_PRESETS_BASE_UNITS.map((value) => value.toString()),
           turnTimeoutMs: TURN_TIMEOUT_MS,
-          anteTimeoutMs: ANTE_TIMEOUT_MS,
-          chainEnabled: wageringEnabled(env),
           wsPath: "/ws",
         },
         request,
@@ -101,8 +80,6 @@ export default {
       return jsonResponse(
         {
           room: roomId,
-          cluster: env.CLUSTER || "mainnet-beta",
-          programId: env.PROGRAM_ID || "",
           record,
         },
         request,
@@ -110,46 +87,19 @@ export default {
       );
     }
 
-    if (request.method === "POST" && url.pathname === "/api/tx") {
-      const guard = wageringGuard(env);
-      if (guard) return guard(request, env);
-      let body: Record<string, unknown>;
-      try {
-        body = await readJson(request);
-      } catch (cause) {
-        return badRequest(cause, request, env);
-      }
-      return jsonResponse(
-        { error: "Mainnet chain adapter is not configured", kind: body.kind ?? null },
-        request,
-        env,
-        501,
-      );
-    }
-
-    if (request.method === "POST" && url.pathname === "/api/tx/submit") {
-      const guard = wageringGuard(env);
-      if (guard) return guard(request, env);
+    if (request.method === "POST") {
+      // No money/tx endpoints. Reject unexpected POST bodies safely.
       try {
         await readJson(request);
-      } catch (cause) {
-        return badRequest(cause, request, env);
+      } catch {
+        // ignore body parse errors for unknown endpoints
       }
-      return jsonResponse({ error: "Mainnet chain adapter is not configured" }, request, env, 501);
+      return jsonResponse({ error: "Not found" }, request, env, 404);
     }
 
     return jsonResponse({ error: "Not found" }, request, env, 404);
   },
 } satisfies ExportedHandler<Env>;
-
-function badRequest(cause: unknown, request: Request, env: Env): Response {
-  return jsonResponse(
-    { error: cause instanceof Error ? cause.message : "Invalid request" },
-    request,
-    env,
-    400,
-  );
-}
 
 function corsPreflightHeaders(request: Request, env: Env): HeadersInit {
   const headers = new Headers({
@@ -165,19 +115,6 @@ function corsPreflightHeaders(request: Request, env: Env): HeadersInit {
 
 function isUpgrade(request: Request): boolean {
   return request.headers.get("Upgrade")?.toLowerCase() === "websocket";
-}
-
-function wageringGuard(env: Env): ((request: Request, env: Env) => Response) | null {
-  if (!wageringEnabled(env)) {
-    return (request, env) =>
-      jsonResponse(
-        { error: "USDC wagering is paused until the independent audit and legal sign-off are complete." },
-        request,
-        env,
-        503,
-      );
-  }
-  return null;
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown>> {
@@ -196,4 +133,3 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
   }
   return parsed as Record<string, unknown>;
 }
-

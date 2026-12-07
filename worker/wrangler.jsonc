@@ -13,13 +13,7 @@
   },
   "vars": {
     "ALLOWED_ORIGINS": "https://20-down.com,https://www.20-down.com,https://douglasdemaio.github.io,http://localhost:5173,http://localhost:4173",
-    "GEO_BLOCKLIST": "",
-    "WAGERING_ENABLED": "false",
-    "CLUSTER": "mainnet-beta",
-    "USDC_MINT": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-    "PROGRAM_ID": "",
-    "RPC_URL": "",
-    "EXPLORER_CLUSTER_SUFFIX": ""
+    "GEO_BLOCKLIST": ""
   },
   "durable_objects": {
     "bindings": [

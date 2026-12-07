@@ -70,8 +70,6 @@ describe("20 Down Worker HTTP surface", () => {
     await expect(health.json()).resolves.toMatchObject({
       ok: true,
       service: "20down-backend",
-      chainEnabled: false,
-      cluster: "mainnet-beta",
     });
 
     const blocked = new Request("https://worker.example/health");
@@ -81,10 +79,9 @@ describe("20 Down Worker HTTP surface", () => {
     expect(blockedResponse.headers.get("Access-Control-Allow-Origin")).toBeNull();
 
     const config = await workerFetch(new Request("https://worker.example/api/config"));
-    const body = (await config.json()) as { stakePresets: string[]; feePerPlayer: string; maxStake: string };
-    expect(body.stakePresets).toEqual(["100000", "250000", "500000", "1000000"]);
-    expect(body.feePerPlayer).toBe("20000");
-    expect(body.maxStake).toBe("1000000");
+    const body = (await config.json()) as { turnTimeoutMs: number; wsPath: string };
+    expect(body.wsPath).toBe("/ws");
+    expect(body.turnTimeoutMs).toBeGreaterThan(0);
   });
 
   it("handles preflight and rejects unknown routes", async () => {
@@ -106,7 +103,7 @@ describe("20 Down Worker HTTP surface", () => {
     await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("region") });
   });
 
-  it("rejects disallowed WebSocket origins and paused wager transactions", async () => {
+  it("rejects disallowed WebSocket origins and unknown POST routes", async () => {
     const request = new Request("https://worker.example/ws");
     request.headers.set("Upgrade", "websocket");
     request.headers.set("Origin", "https://evil.example");
@@ -120,8 +117,7 @@ describe("20 Down Worker HTTP surface", () => {
         body: JSON.stringify({ kind: "join", tablePda: "x", player: "y" }),
       }),
     );
-    expect(tx.status).toBe(503);
-    await expect(tx.json()).resolves.toMatchObject({ error: expect.stringContaining("paused") });
+    expect(tx.status).toBe(404);
   });
 });
 
@@ -131,7 +127,7 @@ describe("20 Down lobby", () => {
     socket.send({
       type: "create",
       game: "zwanzig-ab",
-      mode: "free",
+      
       vsBots: true,
       maxPlayers: 3,
     });
@@ -168,14 +164,14 @@ describe("20 Down lobby", () => {
 
   it("quick matches an open human table and never creates two-seat tables", async () => {
     const host = await connect("Host");
-    host.send({ type: "create", game: "zwanzig-ab", mode: "free", vsBots: false, maxPlayers: 2 });
+    host.send({ type: "create", game: "zwanzig-ab", vsBots: false, maxPlayers: 2 });
     const created = (await host.waitFor(isRoom)).room;
     expect(created.maxPlayers).toBe(3);
     expect(created.seats).toHaveLength(1);
 
     const joiners = [await connect("Joiner 1"), await connect("Joiner 2")];
     for (const [index, joiner] of joiners.entries()) {
-      joiner.send({ type: "quickMatch", mode: "free", maxPlayers: 3 });
+      joiner.send({ type: "quickMatch", maxPlayers: 3 });
       const room = (await joiner.waitFor(isRoom)).room;
       expect(room.id).toBe(created.id);
       expect(room.seats).toHaveLength(index + 2);
@@ -192,7 +188,7 @@ describe("20 Down lobby", () => {
     });
 
     const late = await connect("Late Joiner");
-    late.send({ type: "quickMatch", mode: "free", maxPlayers: 3 });
+    late.send({ type: "quickMatch", maxPlayers: 3 });
     const newRoom = (await late.waitFor(isRoom)).room;
     expect(newRoom.id).not.toBe(created.id);
     expect(newRoom.maxPlayers).toBe(3);
@@ -200,25 +196,24 @@ describe("20 Down lobby", () => {
     expect(newRoom.seats.filter((seat) => seat.isBot)).toHaveLength(2);
   });
 
-  it("blocks wager tables until launch sign-off", async () => {
-    const socket = await connect("Wager Tester");
+  it("accepts create payloads without money fields", async () => {
+    const socket = await connect("Tester");
     socket.send({
       type: "create",
       game: "zwanzig-ab",
-      mode: "wager",
-      stakeBaseUnits: "100000",
-      wallet: "11111111111111111111111111111111",
+      maxPlayers: 3,
+      vsBots: true,
     });
-    const error = await socket.waitFor(isError);
-    expect(error.message).toContain("paused");
-    expect(socket.has("room")).toBe(false);
+    const room = (await socket.waitFor(isRoom)).room;
+    expect(room.game).toBe("zwanzig-ab");
+    expect((room as any).stake).toBeUndefined();
   });
 
   it("broadcasts chat and reattaches a seat by player id and table hint", async () => {
     const playerId = "P-CHAT-TEST";
     const first = await connect("Chatter");
     first.send({ type: "hello", playerId, name: "Chatter" });
-    first.send({ type: "create", game: "zwanzig-ab", mode: "free", vsBots: true, maxPlayers: 3 });
+    first.send({ type: "create", game: "zwanzig-ab", vsBots: true, maxPlayers: 3 });
     const room = (await first.waitFor(isRoom)).room;
 
     first.send({ type: "chat", text: "good luck" });
@@ -237,7 +232,7 @@ describe("20 Down lobby", () => {
 
   it("seats four players and fills free slots with bots", async () => {
     const socket = await connect("Four Seats");
-    socket.send({ type: "create", game: "zwanzig-ab", mode: "free", vsBots: true, maxPlayers: 4 });
+    socket.send({ type: "create", game: "zwanzig-ab", vsBots: true, maxPlayers: 4 });
     const room = (await socket.waitFor(isRoom)).room;
     expect(room.minPlayers).toBe(3);
     expect(room.maxPlayers).toBe(4);
@@ -254,7 +249,7 @@ describe("20 Down lobby", () => {
     const host = await connect("North");
     const east = await connect("East");
     const players = [host, east, await connect("South")];
-    host.send({ type: "create", game: "zwanzig-ab", mode: "free", vsBots: false, maxPlayers: 3 });
+    host.send({ type: "create", game: "zwanzig-ab", vsBots: false, maxPlayers: 3 });
     const created = (await host.waitFor(isRoom)).room;
     for (const player of players.slice(1)) {
       player.send({ type: "join", tableId: created.id });
@@ -282,39 +277,21 @@ describe("20 Down lobby", () => {
     expect(afterTimeout.seats).toHaveLength(3);
   });
 
-  it("guards wager escrow and rejects actions from unseated players", async () => {
-    const id = "T-ESCROW-TEST";
+  it("rejects actions from unseated players", async () => {
+    const id = "T-FREE-GUARD";
     const stub = tableStub(id);
-    const wallet = "11111111111111111111111111111111";
-    const created = await stub.create({
+    await stub.create({
       id,
-      mode: "wager",
-      stakeBaseUnits: 100_000n,
       maxPlayers: 3,
-      hostPlayerId: "P-ESCROW-HOST",
+      hostPlayerId: "P-HOST",
       hostName: "Host",
-      hostWallet: wallet,
       vsBots: false,
       publicTable: true,
       turnTimeoutMs: 60_000,
-      anteTimeoutMs: 60_000,
-      cluster: "mainnet-beta",
-      wageringEnabled: true,
     });
-    expect(created.view.stake).toBe("100000");
-    expect(created.view.fee).toBe("60000");
-    await expectRpcError(stub.join("P-ESCROW-GUEST", "Guest"), /wallet/i);
-    await stub.join("P-ESCROW-GUEST", "Guest", "22222222222222222222222222222222");
-    await expectRpcError(
-      stub.handleMessage("P-ESCROW-GUEST", { type: "deposited", signature: "" }),
-      /signature/i,
-    );
-    await stub.handleMessage("P-ESCROW-GUEST", { type: "deposited", signature: "test-signature" });
-
-    const guard = await stub.canLeave("P-ESCROW-GUEST");
-    expect(guard.ok).toBe(false);
-    expect(guard.reason).toContain("escrow");
-    await expectRpcError(stub.leave("P-ESCROW-GUEST"), /escrow/i);
+    await stub.join("P-GUEST", "Guest");
+    const guard = await stub.canLeave("P-GUEST");
+    expect(guard.ok).toBe(true);
     await expectRpcError(stub.handleMessage("P-STRANGER", { type: "chat", text: "hello" }), /not seated/i);
   });
 });

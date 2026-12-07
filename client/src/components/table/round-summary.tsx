@@ -1,8 +1,6 @@
 import { Link } from "react-router-dom";
 import { Crown, Eye, Scale, Trophy } from "lucide-react";
-import { formatUsdc } from "@20down/shared";
 import type { RoomView } from "@20down/shared/protocol";
-import { explorerTxUrl } from "@/lib/config";
 
 export function RoundSummary({ room }: { room: RoomView }) {
   const summary = room.lastRound;
@@ -25,7 +23,7 @@ export function RoundSummary({ room }: { room: RoomView }) {
 
       {summary.tie ? (
         <p className="border-b border-white/5 bg-coral-500/[0.06] px-4 py-2.5 text-xs text-coral-400">
-          Top score was shared. {room.mode === "wager" ? "Every player must re-ante the same stake to stay in; non-anters forfeit their share." : "The pot carries into the next round."}
+          Top score was shared. Play another deal to break the tie.
         </p>
       ) : null}
 
@@ -54,20 +52,7 @@ export function RoundSummary({ room }: { room: RoomView }) {
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-ink-950/30 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2 text-[10px] text-parchment-200/35">
-          {room.mode === "wager" && room.potStakes ? (
-            <span className="chip">pot {formatUsdc(room.potStakes)} USDC</span>
-          ) : null}
           {summary.seed ? <span className="font-mono">seed {summary.seed.slice(0, 10)}…</span> : null}
-          {summary.signature ? (
-            <a
-              href={explorerTxUrl(summary.signature)}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="text-brass-300 hover:text-brass-400"
-            >
-              payout tx ↗
-            </a>
-          ) : null}
         </div>
         <Link
           to={room.verifyUrl ?? `/verify?room=${room.id}&round=${summary.round}`}
@@ -97,12 +82,7 @@ export function FairnessCard({ room }: { room: RoomView }) {
             {room.revealedSeed ?? "published when the game ends"}
           </dd>
         </div>
-        {room.vrfDigest ? (
-          <div>
-            <dt className="text-parchment-200/35">VRF digest</dt>
-            <dd className="mt-0.5 break-all text-parchment-200/70">{room.vrfDigest}</dd>
-          </div>
-        ) : null}
+
       </dl>
       <Link
         to={room.verifyUrl ?? `/verify?room=${room.id}&round=${Math.max(1, room.round)}`}
