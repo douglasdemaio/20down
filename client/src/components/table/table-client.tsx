@@ -63,7 +63,8 @@ export function TableClient({ tableId }: { tableId: string }) {
     notifyHandCompleted();
   }, [room, recordCompletedHand]);
 
-  const shareUrl = `${window.location.origin}${import.meta.env.BASE_URL}table/${room?.id ?? tableId}`;
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://20-down.com";
+  const shareUrl = `${origin}${import.meta.env.BASE_URL}table/${room?.id ?? tableId}`;
 
   const share = async () => {
     try {
