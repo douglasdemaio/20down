@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="20 Down card game table">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10141c"/>
+      <stop offset="55%" stop-color="#0a0c10"/>
+      <stop offset="100%" stop-color="#080a0e"/>
+    </linearGradient>
+    <radialGradient id="felt" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#1f6b52" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#1f6b52" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gold" cx="78%" cy="20%" r="35%">
+      <stop offset="0%" stop-color="#d4a84f" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#d4a84f" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+    <style>
+      .display { font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif; }
+      .sans { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+    </style>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#felt)"/>
+  <rect width="1200" height="630" fill="url(#gold)"/>
+
+  <!-- table surface -->
+  <ellipse cx="600" cy="355" rx="430" ry="185" fill="#163f31" fill-opacity="0.55" stroke="#d4a84f" stroke-opacity="0.25" stroke-width="2"/>
+  <ellipse cx="600" cy="355" rx="400" ry="160" fill="none" stroke="#d4a84f" stroke-opacity="0.12" stroke-width="1"/>
+
+  <!-- cards -->
+  <g filter="url(#shadow)" transform="translate(430,270) rotate(-10 70 95)">
+    <rect width="140" height="190" rx="10" fill="#f7f1e3" stroke="#d7c9a8" stroke-width="2"/>
+    <text x="16" y="38" class="display" font-size="34" fill="#b83a3a">A</text>
+    <text x="16" y="68" font-size="28" fill="#b83a3a">♥</text>
+    <text x="70" y="115" text-anchor="middle" font-size="72" fill="#b83a3a">♥</text>
+    <text x="124" y="170" text-anchor="middle" class="display" font-size="34" fill="#b83a3a" transform="rotate(180 124 158)">A</text>
+  </g>
+  <g filter="url(#shadow)" transform="translate(560,250) rotate(6 70 95)">
+    <rect width="140" height="190" rx="10" fill="#f7f1e3" stroke="#d7c9a8" stroke-width="2"/>
+    <text x="16" y="38" class="display" font-size="34" fill="#1a1d24">10</text>
+    <text x="16" y="68" font-size="28" fill="#1a1d24">♠</text>
+    <text x="70" y="115" text-anchor="middle" font-size="72" fill="#1a1d24">♠</text>
+    <text x="118" y="170" text-anchor="middle" class="display" font-size="34" fill="#1a1d24" transform="rotate(180 118 158)">10</text>
+  </g>
+  <g filter="url(#shadow)" transform="translate(700,285) rotate(16 70 95)">
+    <rect width="140" height="190" rx="10" fill="#f7f1e3" stroke="#d7c9a8" stroke-width="2"/>
+    <text x="16" y="38" class="display" font-size="34" fill="#b83a3a">K</text>
+    <text x="16" y="68" font-size="28" fill="#b83a3a">♦</text>
+    <text x="70" y="115" text-anchor="middle" font-size="72" fill="#b83a3a">♦</text>
+    <text x="124" y="170" text-anchor="middle" class="display" font-size="34" fill="#b83a3a" transform="rotate(180 124 158)">K</text>
+  </g>
+
+  <!-- score pill -->
+  <g transform="translate(940,72)">
+    <rect width="170" height="44" rx="22" fill="#0a0c10" fill-opacity="0.7" stroke="#d4a84f" stroke-opacity="0.45"/>
+    <text x="85" y="28" text-anchor="middle" class="mono" font-size="16" fill="#e7c97a" letter-spacing="2">20 → 0</text>
+  </g>
+
+  <!-- title -->
+  <text x="90" y="120" class="display" font-size="78" fill="#f3e8cf">20 Down</text>
+  <text x="92" y="168" class="display" font-size="38" fill="#d4a84f">Zwanzig ab</text>
+  <text x="92" y="220" class="sans" font-size="28" fill="#d8ccb0" fill-opacity="0.85">Play the German trick-taking card game online.</text>
+  <text x="92" y="258" class="sans" font-size="24" fill="#d8ccb0" fill-opacity="0.65">3–4 players · Free · Bots or friends</text>
+
+  <!-- footer -->
+  <text x="92" y="575" class="mono" font-size="18" fill="#d4a84f" fill-opacity="0.75" letter-spacing="3">20-DOWN.COM</text>
+</svg>

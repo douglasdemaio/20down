@@ -16,7 +16,10 @@ const defaults: RuntimeConfig = {
   mock: true,
 };
 
-const runtime = typeof window === "undefined" ? {} : (window.__20DOWN_CONFIG__ ?? {});
+const runtime =
+  typeof window !== "undefined"
+    ? (window.__20DOWN_CONFIG__ ?? {})
+    : ((globalThis as unknown as { __20DOWN_CONFIG__?: Partial<RuntimeConfig> }).__20DOWN_CONFIG__ ?? {});
 
 export const config: RuntimeConfig = {
   ...defaults,

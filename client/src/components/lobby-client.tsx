@@ -76,8 +76,9 @@ export function LobbyClient() {
   const copyInvite = async () => {
     if (!liveRoom) return;
     try {
+      const origin = typeof window !== "undefined" ? window.location.origin : "https://20-down.com";
       await navigator.clipboard.writeText(
-        `${window.location.origin}${import.meta.env.BASE_URL}table/${liveRoom.id}`,
+        `${origin}${import.meta.env.BASE_URL}table/${liveRoom.id}`,
       );
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
@@ -94,16 +95,24 @@ export function LobbyClient() {
           <div>
             <p className="label flex items-center gap-2">
               <Spade className="h-4 w-4" />
-              Free tables are open
+              Free card game in your browser
             </p>
             <h1 className="mt-4 max-w-2xl font-display text-5xl leading-[1.05] text-parchment-100 sm:text-6xl">
-              Start at twenty.
-              <span className="block text-brass-300">Trick your way to zero.</span>
+              20 Down <span className="text-brass-300">(Zwanzig ab)</span>
             </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-parchment-200/70 sm:text-lg">
-              20 Down is a German trick-taking game for three or four players. Play free with
-              friendly bots or invite friends to an open table.
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-parchment-200/70 sm:text-lg">
+              Play the German trick-taking card game online for free. Three or four players start at
+              20 points and race down to zero by winning tricks.
             </p>
+            <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-sm text-parchment-200/65">
+              <span><strong className="text-parchment-100">Players:</strong> 3–4</span>
+              <span><strong className="text-parchment-100">Goal:</strong> reach 0 or below</span>
+              <span><strong className="text-parchment-100">Cost:</strong> free, no account</span>
+            </div>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <a href="#play" className="btn-primary">Play now <ArrowRight className="h-4 w-4" /></a>
+              <Link to="/rules/20-down" className="btn-ghost">Read the rules</Link>
+            </div>
 
             <div className="mt-7 flex flex-wrap items-center gap-2.5">
               <span className="chip-live !px-3 !py-1.5 !text-[11px]">
@@ -159,30 +168,43 @@ export function LobbyClient() {
         </div>
       ) : null}
 
-      <section className="mt-6 panel flex flex-wrap items-center gap-3 px-4 py-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-brass-400/40 bg-brass-500/10 text-brass-300">
-          <Crown className="h-4 w-4" />
-        </span>
-        <label className="min-w-[12rem] flex-1">
-          <span className="label">Your table name</span>
-          <input
-            className="mt-1 w-full border-0 bg-transparent p-0 font-display text-xl text-parchment-100 outline-none placeholder:text-white/25"
-            value={draftName}
-            maxLength={24}
-            placeholder="Guest"
-            onChange={(event) => setDraftName(event.target.value)}
-            onBlur={commitName}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                commitName();
-                event.currentTarget.blur();
-              }
-            }}
-          />
-        </label>
+      <section className="mt-6 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+        <div className="panel flex flex-wrap items-center gap-3 px-4 py-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-brass-400/40 bg-brass-500/10 text-brass-300">
+            <Crown className="h-4 w-4" />
+          </span>
+          <label className="min-w-[12rem] flex-1">
+            <span className="label">Your table name</span>
+            <input
+              className="mt-1 w-full border-0 bg-transparent p-0 font-display text-xl text-parchment-100 outline-none placeholder:text-white/25"
+              value={draftName}
+              maxLength={24}
+              placeholder="Guest"
+              onChange={(event) => setDraftName(event.target.value)}
+              onBlur={commitName}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  commitName();
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+          </label>
+        </div>
+        <div className="panel p-4">
+          <p className="label">How a round works</p>
+          <p className="mt-2 text-sm leading-relaxed text-parchment-200/65">
+            Each player gets 5 cards from a 32-card deck. Choose trump, optionally exchange cards,
+            then play tricks. Every trick you win lowers your score by 1.{" "}
+            <Link to="/rules/20-down" className="text-brass-300 underline-offset-2 hover:underline">
+              Full rules
+            </Link>
+            .
+          </p>
+        </div>
       </section>
 
-      <section className="mt-8">
+      <section id="play" className="mt-8 scroll-mt-24">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="label">Choose your table</p>
